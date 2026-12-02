@@ -7,6 +7,7 @@ from scipy.linalg import expm
 from typing import List, Tuple, Dict, Any, Optional
 from catalogos import SEVO_PBPK_CONSTANTES, calcular_mac_sevo_mapleson
 
+
 def resolver_ke0_sevo(ke0_str) -> float:
     """Devuelve ke0 (min⁻¹) para Sevoflurano: 0.0 (inmediato), 0.198 (Olofsen 1999 BIS) o 0.224 (Olofsen 1999 SEF)."""
     txt = str(ke0_str or '')
@@ -264,7 +265,6 @@ def _avanzar_pbpk_paso_exacto(y0: np.ndarray, A: np.ndarray, b: np.ndarray, dt: 
     dy/dt = A @ y + b sobre una malla uniforme de n_steps pasos de tamaño dt.
     Exactitud de máquina y ~10x más rápido que odeint en sistemas rígidos.
     """
-    from scipy.linalg import expm
     M_aug = np.zeros((17, 17), dtype=float)
     M_aug[:16, :16] = A * dt
     M_aug[:16, 16] = b * dt
@@ -356,8 +356,6 @@ def simular_sevoflurano_pbpk_1f(t_array: np.ndarray, tramos_pbpk, peso_kg: float
     return insev_arr, etsev_arr, ce_cerebro_arr, mac_arr, sol, fisiol
 
 
-
-
 def proyectar_stop_sevo_pbpk(
     sol_16: np.ndarray,
     t_array: np.ndarray,
@@ -373,30 +371,55 @@ def proyectar_stop_sevo_pbpk(
 ) -> Dict[str, Any]:
     """Proyecta tiempos de despertar cerebral (Katoh 1993 + Mapleson 1996) al cerrar el vaporizador."""
     mac_edad = calcular_mac_sevo_mapleson(edad)
-    u50 = 0.34 * mac_edad
-    u95 = 0.18 * mac_edad
-    idx_now = int(np.searchsorted(t_array, t_actual))
-    idx_now = max(0, min(idx_now, len(t_array) - 1))
+    u50 = round(0.34 * mac_edad, 2)
+    u95 = round(0.18 * mac_edad, 2)
+
+    dial_s = max(0.0, min(SEVO_PBPK_CONSTANTES['dial_max_pct'], float(dial_stop)))
+    fgf_s = max(0.2, float(fgf_stop))
+    fr_s = max(4.0, float(fr_actual))
+    tv_s = max(50.0, float(tv_actual))
+
+    idx_now = int(np.abs(t_array - t_actual).argmin()) if len(t_array) > 0 else 0
     y_now = np.asarray(sol_16[idx_now], dtype=float).copy()
 
+    if float(y_now[7]) <= 0.0 or np.allclose(y_now, 0.0):
+        return {
+            "mac_edad": float(mac_edad),
+            "umbral_50_ce": float(u50),
+            "umbral_95_ce": float(u95),
+            "t_despertar_50_min": 0.0,
+            "etsev_al_50": 0.0,
+            "t_despertar_95_min": 0.0,
+            "etsev_al_95": 0.0,
+            "dial_stop": dial_s,
+            "fgf_stop": fgf_s,
+            "fr_rpm": fr_s,
+            "vt_ml": tv_s,
+        }
+
     fisiol = calcular_fisiologia_lerou_2001(peso, altura, sexo, edad)
-    dt_fut = 0.25
-    n_fut = int(round(180.0 / dt_fut)) + 1
-    t_fut = np.linspace(0.0, 180.0, n_fut)
+    dt_fut = 0.2
+    n_fut = int(round(720.0 / dt_fut)) + 1
+    t_fut = np.linspace(0.0, 720.0, n_fut)
 
-    A_s, b_s = _construir_matriz_pbpk_sevo(fisiol, fgf_stop, fr_actual, tv_actual, dial_stop)
+    # Orden correcto de argumentos: (fisiol, dial_pct, fgf_lmin, fr_rpm, tv_ml)
+    A_s, b_s = _construir_matriz_pbpk_sevo(fisiol, dial_s, fgf_s, fr_s, tv_s)
     sol_fut = _avanzar_pbpk_paso_exacto(y_now, A_s, b_s, dt_fut, n_fut - 1)
-    ce_fut = np.maximum(0.0, sol_fut[:, 10])
-    et_fut = np.maximum(0.0, sol_fut[:, 2])
+    # Índices exactos: 7 = P_cerebro (CeSEV%), 3 = P_A (etSEV%)
+    ce_fut = np.maximum(0.0, sol_fut[:, 7])
+    et_fut = np.maximum(0.0, sol_fut[:, 3])
 
-    def _t_bajo(umbral):
+    def _t_bajo(umbral: float):
+        if dial_s >= umbral:
+            return None, None
         above = np.where(ce_fut >= umbral)[0]
         if len(above) == 0:
             return 0.0, float(et_fut[0])
         last_i = int(above[-1])
         if last_i >= n_fut - 1:
             return None, float(et_fut[-1])
-        return float(t_fut[last_i + 1]), float(et_fut[last_i + 1])
+        idx_cross = last_i + 1
+        return float(t_fut[idx_cross]), float(et_fut[idx_cross])
 
     t50, et50 = _t_bajo(u50)
     t95, et95 = _t_bajo(u95)
@@ -408,8 +431,8 @@ def proyectar_stop_sevo_pbpk(
         "etsev_al_50": et50,
         "t_despertar_95_min": t95,
         "etsev_al_95": et95,
-        "dial_stop": float(dial_stop),
-        "fgf_stop": float(fgf_stop),
-        "fr_rpm": float(fr_actual),
-        "vt_ml": float(tv_actual),
+        "dial_stop": dial_s,
+        "fgf_stop": fgf_s,
+        "fr_rpm": fr_s,
+        "vt_ml": tv_s,
     }
