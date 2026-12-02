@@ -30,8 +30,24 @@ from motor_multi import MULTI_INTERACCIONES, MULTI_FARMACOS_META, simular_multi_
 from motor_lab import evaluar_escenario, _salidas_pk_para_farmaco, _entradas_pares_para_farmaco
 
 
-def _to_dict(obj):
-    return _to_dict(obj) if hasattr(obj, 'model_dump') else obj.dict()
+def _to_dict(obj) -> Dict[str, Any]:
+    return obj.model_dump() if hasattr(obj, "model_dump") else obj.dict()
+
+
+def _normalizar_modelo_pk(modelo_pk: str) -> str:
+    if modelo_pk == "Ross-Minto 2008 (Pediátrico / Peso Corporal Total y Edad)":
+        return "Ross-Minto 2008 (Pediátrico / Híbrido)"
+    return modelo_pk
+
+
+def _clean_nd(obj, decimals: int = 4):
+    """Convierte arreglos NumPy N-D a listas JSON seguras (NaN/Inf -> None)."""
+    arr = np.asarray(obj, dtype=float)
+    if arr.ndim == 0:
+        val = float(arr)
+        return round(val, decimals) if np.isfinite(val) else None
+    return [_clean_nd(sub, decimals) for sub in arr]
+
 
 app = FastAPI(title="TIVA Flow API Motor Matemático", version="2.0.0")
 
@@ -90,7 +106,7 @@ class PeticionSimulacionMulti(BaseModel):
     edad_anos: float
     sexo: str
     farmacos: Dict[str, ConfigFarmacoMulti]
-    interaccion: str
+    interaccion: str = "Ninguno"
     minutos_simulacion: int = 120
     t_eval_min: float = 15.0
 
@@ -113,6 +129,8 @@ class PeticionLaboratorio(BaseModel):
     co_fijo: float = 1.5
     eeg_sel: str = "Automático"
     umbral_ce: float = 1.0
+    t_stop: Optional[float] = None
+    c50: Optional[float] = None
     align_stop: bool = False
     norm_stop: bool = False
 
@@ -148,6 +166,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
     if farmaco not in CATALOGO_FARMACOS:
         raise HTTPException(status_code=400, detail=f"Fármaco no soportado: {farmaco}")
 
+    modelo_pk_norm = _normalizar_modelo_pk(datos.modelo_pk)
     max_evento_min = max([e.fin_min for e in datos.eventos]) if datos.eventos else 60
     minutos_totales = max(datos.minutos_simulacion, int(max_evento_min) + 60)
     t_sim = np.linspace(0.0, float(minutos_totales), (minutos_totales * 10) + 1)
@@ -161,7 +180,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
     # --- A. SIMULACIÓN PK (IV vs Sevoflurano Estándar/PBPK) ---
     if farmaco == "Sevoflurano":
         mac_edad = calcular_mac_sevo_mapleson(datos.edad_anos)
-        es_pbpk = "PBPK" in str(datos.modelo_pk or "")
+        es_pbpk = "PBPK" in str(modelo_pk_norm or "")
         defs = SEVO_PBPK_CONSTANTES["defaults_evento"]
 
         if es_pbpk:
@@ -194,28 +213,55 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
             ]
             Cp, Ce = simular_sevoflurano_1f(t_sim, tramos_s, ke0_s)
             mac_arr = Cp / max(0.05, mac_edad)
+            if datos.t_stop_min is not None:
+                u50 = round(0.34 * mac_edad, 2)
+                u95 = round(0.18 * mac_edad, 2)
+                idx_now = int(np.abs(t_sim - datos.t_stop_min).argmin())
+                ce_now = float(Ce[idx_now])
+                if ke0_s <= 0.0 or ce_now <= 0.0:
+                    t50, t95 = 0.0, 0.0
+                else:
+                    t50 = float(np.log(ce_now / u50) / ke0_s) if ce_now > u50 else 0.0
+                    t95 = float(np.log(ce_now / u95) / ke0_s) if ce_now > u95 else 0.0
+                proyeccion_stop = {
+                    "mac_edad": float(mac_edad),
+                    "umbral_50_ce": float(u50),
+                    "umbral_95_ce": float(u95),
+                    "t_despertar_50_min": t50 if t50 <= 720.0 else None,
+                    "etsev_al_50": None,
+                    "t_despertar_95_min": t95 if t95 <= 720.0 else None,
+                    "etsev_al_95": None,
+                    "dial_stop": 0.0,
+                    "fgf_stop": float(datos.stop_fgf_lmin),
+                    "fr_rpm": defs["fr"],
+                    "vt_ml": defs["tv"],
+                }
     else:
         k10, k12, k21, k13, k31, ke0, V1, V2, V3 = get_pk_params(
-            farmaco, datos.modelo_pk, datos.ke0_tpeak,
+            farmaco, modelo_pk_norm, datos.ke0_tpeak,
             datos.peso_kg, datos.altura_cm, datos.sexo, datos.edad_anos
         )
         escala_conc = 0.001 if farmaco == "Propofol" else 1.0
 
-        def ode_sys(y, t_ode):
-            x1, x2, x3, ce = y
-            entrada_total = sum(
-                ev.tasa_ug_min for ev in datos.eventos
-                if ev.ini_min <= t_ode < ev.fin_min or (t_ode == ev.fin_min and ev.fin_min == float(minutos_totales))
-            )
-            dx1 = entrada_total - (k10 + k12 + k13) * x1 + k21 * x2 + k31 * x3
-            return [dx1, k12 * x1 - k21 * x2, k13 * x1 - k31 * x3, ke0 * ((x1 / V1) * escala_conc - ce)]
+        if not datos.eventos or V1 <= 0.0:
+            Cp = np.zeros_like(t_sim, dtype=float)
+            Ce = np.zeros_like(t_sim, dtype=float)
+        else:
+            def ode_sys(y, t_ode):
+                x1, x2, x3, ce = y
+                entrada_total = sum(
+                    ev.tasa_ug_min for ev in datos.eventos
+                    if ev.ini_min <= t_ode < ev.fin_min or (t_ode == ev.fin_min and ev.fin_min == float(minutos_totales))
+                )
+                dx1 = entrada_total - (k10 + k12 + k13) * x1 + k21 * x2 + k31 * x3
+                return [dx1, k12 * x1 - k21 * x2, k13 * x1 - k31 * x3, ke0 * ((x1 / V1) * escala_conc - ce)]
 
-        puntos_criticos = sorted(list({
-            t for ev in datos.eventos for t in (ev.ini_min, ev.fin_min) if 0.0 <= t <= float(minutos_totales)
-        }))
-        sol = odeint(ode_sys, [0.0, 0.0, 0.0, 0.0], t_sim, tcrit=puntos_criticos if puntos_criticos else None)
-        Cp = np.clip((sol[:, 0] / V1) * escala_conc, 0.0, None)
-        Ce = np.clip(sol[:, 3], 0.0, None)
+            puntos_criticos = sorted(list({
+                t for ev in datos.eventos for t in (ev.ini_min, ev.fin_min) if 0.0 <= t <= float(minutos_totales)
+            }))
+            sol = odeint(ode_sys, [0.0, 0.0, 0.0, 0.0], t_sim, tcrit=puntos_criticos if puntos_criticos else None)
+            Cp = np.clip((sol[:, 0] / V1) * escala_conc, 0.0, None)
+            Ce = np.clip(sol[:, 3], 0.0, None)
 
     # --- B. ALERTAS CLÍNICAS ---
     torax_lenoso = np.zeros_like(t_sim, dtype=bool)
@@ -248,6 +294,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
         if nm == "BIS con delay (Eleveld 2018)":
             delay_min = float(FM.eleveld_2018_bis_delay_min(datos.edad_anos))
             arr = np.interp(t_sim - delay_min, t_sim, arr, left=93.0)
+        arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
         pd_arrays[nm] = np.round(arr, 2).tolist()
 
     # Alias legacy exactos consumidos por la versión actual de Flutter en Google Play Store
@@ -270,7 +317,8 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
         pd_arrays["BIS (Jeleazcov 2008)"] = np.round(FM.jeleazcov_2008_bis(0.0, Ce, 0.0), 2).tolist()
 
     # --- D. ISÓBOLAS CLÁSICAS 2D (TODOS LOS 5 FÁRMACOS VIA IsobolasDispatcher) ---
-    base_max = float(max(np.max(Cp), np.max(Ce)) * 1.1) if max(np.max(Cp), np.max(Ce)) > 0 else 10.0
+    pico_pk = float(max(np.max(Cp), np.max(Ce))) if len(Cp) > 0 else 0.0
+    base_max = pico_pk * 1.1 if pico_pk > 0 else 10.0
     if farmaco == "Ketamina":
         ce_y_clasico = np.linspace(0.0, max(base_max, 1000.0), 120)
     elif farmaco == "Remifentanilo":
@@ -465,7 +513,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
 def calcular_simulacion_multi(datos: PeticionSimulacionMulti) -> Dict[str, Any]:
     cfg_dict = {
         k: {
-            "modelo_pk": v.modelo_pk,
+            "modelo_pk": _normalizar_modelo_pk(v.modelo_pk),
             "ke0_tpeak": v.ke0_tpeak,
             "eventos": [_to_dict(e) for e in v.eventos],
         }
@@ -488,21 +536,27 @@ def calcular_simulacion_multi(datos: PeticionSimulacionMulti) -> Dict[str, Any]:
 # =====================================================================
 @app.post("/laboratorio")
 def calcular_laboratorio(datos: PeticionLaboratorio) -> Dict[str, Any]:
+    if datos.farmaco not in CATALOGO_FARMACOS:
+        raise HTTPException(status_code=400, detail=f"Fármaco no soportado: {datos.farmaco}")
+
+    modelo_pk_norm = _normalizar_modelo_pk(datos.modelo_pk)
+    c50_default = 1.8 if datos.farmaco == "Sevoflurano" else (1.68 if datos.farmaco == "Propofol" else 1.0)
     item = {
-        "label": datos.modelo_pk,
+        "label": modelo_pk_norm,
         "tag": "",
         "farmaco": datos.farmaco,
-        "modelo_pk": datos.modelo_pk,
+        "modelo_pk": modelo_pk_norm,
         "ke0_str": datos.ke0_str,
         "pd_model": datos.pd_model,
         "iso_model": datos.iso_model,
-        "c50": 1.8 if datos.farmaco == "Sevoflurano" else 1.0,
+        "c50": datos.c50 if datos.c50 is not None else c50_default,
         "eventos": datos.eventos,
         "dilucion": datos.dilucion,
         "peso": datos.peso_kg,
         "altura": datos.altura_cm,
         "edad": datos.edad_anos,
         "sexo": datos.sexo,
+        "t_stop": datos.t_stop,
     }
     ejes_lista = [(e["nombre"], np.asarray(e["valores"], dtype=float)) for e in datos.ejes]
     res = evaluar_escenario(
@@ -518,6 +572,8 @@ def calcular_laboratorio(datos: PeticionLaboratorio) -> Dict[str, Any]:
     out_json = {}
     for k in datos.salidas:
         if k in res:
-            arr = np.asarray(res[k], dtype=float)
-            out_json[k] = np.where(np.isfinite(arr), np.round(arr, 4), None).tolist()
-    return {"salidas": out_json}
+            out_json[k] = _clean_nd(res[k], decimals=4)
+    return {
+        "salidas": out_json,
+        "unidad_iso": res.get("_unit", ""),
+    }
