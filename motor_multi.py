@@ -4,7 +4,7 @@
 import numpy as np
 from scipy.integrate import odeint
 from typing import Dict, Any, List, Tuple, Optional
-from catalogos import SEVO_PBPK_CONSTANTES, calcular_mac_sevo_mapleson
+from catalogos import SEVO_PBPK_CONSTANTES, calcular_mac_sevo_mapleson, ordenar_az_antiguedad
 from farmaco_math import FarmacoMatematica, get_pk_params, clean_arr
 from sevo_pbpk import resolver_ke0_sevo, simular_sevoflurano_1f, simular_sevoflurano_pbpk_1f
 
@@ -60,7 +60,7 @@ MULTI_FARMACOS_IV = ['Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina']
 MULTI_FARMACOS_ALL = ['Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina', 'Sevoflurano']
 
 
-# Catálogo unificado de 58 interacciones (2 triples + 56 pares IV y Balanceada)
+# Catálogo unificado de 67 interacciones (4 triples + 63 pares IV y Balanceada)
 # Convención: eje_x = hipnótico/principal en el Radar 2D, eje_y = co-agente, fondo = 3er fármaco (eje Z en isoplanos 3D)
 MULTI_INTERACCIONES = {
     # --- INTERACCIONES TRIPLES (3 FÁRMACOS -> ISOPLANOS 3D X, Y, Z) ---
@@ -179,7 +179,7 @@ MULTI_INTERACCIONES = {
         'xlim': 10.0, 'ylim': 15.0, 'cmap': 'viridis', 'invert': True
     },
 
-    # --- PROPOFOL + FENTANILO (13) ---
+    # --- PROPOFOL + FENTANILO (13) + REMIFENTANILO + FENTANILO (1) ---
     'Propofol + Fentanilo — LOC (Smith 1994)': {
         'farmacos': ('Propofol', 'Fentanilo'),
         'eje_x': 'Propofol', 'eje_y': 'Fentanilo', 'fondo': None,
@@ -505,6 +505,8 @@ MULTI_INTERACCIONES = {
         'iso_hi': 95.0, 'iso_lo': 50.0, 'lbl_hi': 'Isóbola 95%', 'lbl_lo': 'Isóbola 50%',
         'xlim': 4.0, 'ylim': 15.0, 'cmap': 'plasma', 'invert': False
     },
+
+    # --- HANNIVOORT 2016 PARES (6) ---
     'Propofol + Remifentanilo — PTOL (Hannivoort 2016)': {
         'farmacos': ('Propofol', 'Remifentanilo'),
         'eje_x': 'Propofol', 'eje_y': 'Remifentanilo', 'fondo': None,
@@ -569,24 +571,23 @@ def _heyse_2014_params(nombre_inter: str):
 
 def _greco_params_multi(nombre_inter: str):
     if 'Johnson 2010' in nombre_inter:
-        if 'Mecánico' in nombre_inter:
+        if 'Mecánico' in nombre_inter or 'Mecanico' in nombre_inter:
             return 0.89, 1.2, 0.8, 3.1, False
         return 0.78, 50.2, 12.4, 4.4, ('≥ 2' in nombre_inter)
     if 'Manyam 2007' in nombre_inter:
         return 2.37, 38.02, 0.52, 1.12, True
-    if 'Laringoscopia' in nombre_inter:
-        return 5.95, 12.5, 5.1, 3.9, False
-    if 'Mecánico' in nombre_inter:
-        return 1.8, 12.5, 5.1, 3.9, False
-    if 'Eléctrico' in nombre_inter:
-        return 4.56, 21.3, 14.7, 6.0, False
-    if '≤ 1' in nombre_inter:
+    if 'Johnson 2008' in nombre_inter:
+        if '≥ 2' in nombre_inter:
+            return 1.3, 10.5, 2.8, 3.5, True
         return 2.2, 33.1, 3.6, 5.0, False
-    if '≥ 2' in nombre_inter:
-        return 2.2, 33.1, 3.6, 5.0, True
-    if '≤ 3' in nombre_inter:
-        return 1.3, 10.5, 2.8, 3.5, False
-    return 1.3, 10.5, 2.8, 3.5, True
+    # Kern 2004 (Propofol + Remifentanilo)
+    if 'Laringoscopia' in nombre_inter:
+        return 5.60, 48.9, 33.2, 2.2, False
+    if 'Mecánico' in nombre_inter or 'Mecanico' in nombre_inter:
+        return 4.16, 8.84, 8.2, 8.3, False
+    if 'Eléctrico' in nombre_inter or 'Electrico' in nombre_inter:
+        return 4.56, 21.3, 14.7, 6.0, False
+    return 1.8, 12.5, 5.1, 5.8, ('≥ 4' in nombre_inter)
 
 
 def _jonkman_remi_iso_ket_vec(ce_remi_arr: np.ndarray, target_prob: float) -> np.ndarray:
@@ -633,8 +634,7 @@ def interacciones_compatibles_multi(activos: list) -> list:
         (_etiqueta_limpia_interaccion_multi(k, len(MULTI_INTERACCIONES[k]['farmacos'])), k)
         for k in claves
     ]
-    if 'ordenar_az_antiguedad' in globals():
-        pares = ordenar_az_antiguedad(pares)
+    pares = ordenar_az_antiguedad(pares)
     return [('Ninguno', 'Ninguno')] + pares
 
 
@@ -665,17 +665,6 @@ def evaluar_interaccion_multi(nombre_inter: str, cx, cy, edad: float, cz_fondo=0
         else:  # Propofol + Sevoflurano
             cs_v, cp_v, cr_v = y, x, 0.0
         return FM.hannivoort_2016_nsri(cs_v, cp_v, cr_v) if is_nsri else FM.hannivoort_2016_ptol(cs_v, cp_v, cr_v, as_percent=True)
-
-    if 'Hannivoort 2016' in nombre_inter:
-        if nombre_inter.startswith('Triple:'):
-            cs_val = max(0.0, float(cz_fondo))
-            return FM.hannivoort_2016_iso_cprop(cs_val, yv, 0.95), FM.hannivoort_2016_iso_cprop(cs_val, yv, 0.50)
-        if 'Propofol + Remifentanilo' in nombre_inter:
-            return FM.hannivoort_2016_iso_cprop(0.0, yv, 0.95), FM.hannivoort_2016_iso_cprop(0.0, yv, 0.50)
-        if 'Sevoflurano + Remifentanilo' in nombre_inter:
-            return FM.hannivoort_2016_iso_csevo(0.0, yv, 0.95), FM.hannivoort_2016_iso_csevo(0.0, yv, 0.50)
-        # Propofol + Sevoflurano (eje_x=Propofol, eje_y=Sevoflurano)
-        return FM.hannivoort_2016_iso_cprop(yv, 0.0, 0.95), FM.hannivoort_2016_iso_cprop(yv, 0.0, 0.50)
 
     if 'Bouillon 2004' in nombre_inter:
         if 'BIS' in nombre_inter:
@@ -795,6 +784,17 @@ def calcular_isobolas_multi(nombre_inter: str, y_vec: np.ndarray, edad: float, c
     if nombre_inter == 'Propofol + Sevoflurano — Tolerancia LMA ΔANI < 20% (Wang 2026)':
         return _wang_prop_sevo_iso_cprop(yv, 0.95), _wang_prop_sevo_iso_cprop(yv, 0.50)
 
+    if 'Hannivoort 2016' in nombre_inter:
+        if nombre_inter.startswith('Triple:'):
+            cs_val = max(0.0, float(cz_fondo))
+            return FM.hannivoort_2016_iso_cprop(cs_val, yv, 0.95), FM.hannivoort_2016_iso_cprop(cs_val, yv, 0.50)
+        if 'Propofol + Remifentanilo' in nombre_inter:
+            return FM.hannivoort_2016_iso_cprop(0.0, yv, 0.95), FM.hannivoort_2016_iso_cprop(0.0, yv, 0.50)
+        if 'Sevoflurano + Remifentanilo' in nombre_inter:
+            return FM.hannivoort_2016_iso_csevo(0.0, yv, 0.95), FM.hannivoort_2016_iso_csevo(0.0, yv, 0.50)
+        # Propofol + Sevoflurano (eje_x=Propofol, eje_y=Sevoflurano)
+        return FM.hannivoort_2016_iso_cprop(yv, 0.0, 0.95), FM.hannivoort_2016_iso_cprop(yv, 0.0, 0.50)
+
     if 'Bouillon 2004' in nombre_inter:
         if 'BIS' in nombre_inter:
             return FM.bouillon_2004_bis_iso_cprop(yv, 40.0), FM.bouillon_2004_bis_iso_cprop(yv, 60.0)
@@ -869,9 +869,9 @@ def calcular_isobolas_multi(nombre_inter: str, y_vec: np.ndarray, edad: float, c
 
     if 'Smith 1994' in nombre_inter:
         if 'LOC' in nombre_inter:
-            b50 = max(0.1, 3.3 - 0.015 * edad)
-            b95 = b50 * (6.2 / 3.3)
-            fr = (0.71 * (yv ** 1.1)) / (1.8 ** 1.1 + yv ** 1.1)
+            b50 = max(1.0, 4.9 - 0.09 * (edad - 20.0))
+            b95 = b50 * (5.4 / 3.3)
+            fr = (0.50 * yv) / (0.75 + yv)
         else:
             b50, b95 = 15.2, 27.4
             fr = (0.95 * (yv ** 1.4)) / (0.63 ** 1.4 + yv ** 1.4)
@@ -949,8 +949,6 @@ def calcular_isoplanos_3d_triple(nombre_inter: str, X_grid: np.ndarray, Y_grid: 
         return z_hi, z_lo
 
     return z_hi, z_lo
-
-
 
 
 def _estimar_peeg_paralelo_multi(ce_dict: dict, ke0_dict: dict, meta_inter: dict):
@@ -1079,8 +1077,6 @@ def _estimar_peeg_paralelo_multi(ce_dict: dict, ke0_dict: dict, meta_inter: dict
     return curvas
 
 
-
-
 def simular_multi_api(
     peso: float,
     altura: float,
@@ -1093,7 +1089,13 @@ def simular_multi_api(
 ) -> Dict[str, Any]:
     """Simula 2 o más fármacos simultáneos (IV + Sevoflurano estándar/PBPK) y devuelve
     curvas PK, interacción Z(t), isóbolas 2D, todas las curvas pEEG + NSRI y valores en t_eval_min."""
-    t_arr = np.linspace(0.0, float(minutos_simulacion), (int(minutos_simulacion) * 10) + 1)
+    max_ev_fin = 0.0
+    for cfg in farmacos_config.values():
+        for e in cfg.get("eventos", []):
+            max_ev_fin = max(max_ev_fin, float(e.get("fin_min", 0.0)))
+    minutos_totales = max(int(minutos_simulacion), int(np.ceil(max_ev_fin)) + 60 if max_ev_fin > 0 else int(minutos_simulacion))
+    t_arr = np.linspace(0.0, float(minutos_totales), (minutos_totales * 10) + 1)
+
     cp_dict, ce_dict, ke0_dict = {}, {}, {}
     insev_arr, mac_arr = None, None
     pbpk_info = None
@@ -1102,6 +1104,8 @@ def simular_multi_api(
         if f_nom not in MULTI_FARMACOS_META:
             continue
         mod_pk = cfg.get("modelo_pk", "Ninguno")
+        if mod_pk == 'Ross-Minto 2008 (Pediátrico / Peso Corporal Total y Edad)':
+            mod_pk = 'Ross-Minto 2008 (Pediátrico / Híbrido)'
         ke0_str = cfg.get("ke0_tpeak", "Ninguno")
         eventos = cfg.get("eventos", [])
 
@@ -1112,10 +1116,10 @@ def simular_multi_api(
                 tramos = [
                     (
                         float(e["ini_min"]), float(e["fin_min"]),
-                        float(e.get("dial_pct", e.get("tasa_ug_min", 0.0))),
-                        float(e.get("fgf_lmin", defs["fgf"])),
-                        float(e.get("fr_rpm", defs["fr"])),
-                        float(e.get("vt_ml", defs["tv"])),
+                        float(e.get("dial_pct") if e.get("dial_pct") is not None else e.get("tasa_ug_min", 0.0)),
+                        float(e.get("fgf_lmin") if e.get("fgf_lmin") is not None else defs["fgf"]),
+                        float(e.get("fr_rpm") if e.get("fr_rpm") is not None else defs["fr"]),
+                        float(e.get("vt_ml") if e.get("vt_ml") is not None else defs["tv"]),
                     )
                     for e in eventos if float(e["ini_min"]) < float(e["fin_min"])
                 ]
@@ -1131,7 +1135,11 @@ def simular_multi_api(
             else:
                 k_s = resolver_ke0_sevo(ke0_str)
                 tramos = [
-                    (float(e["ini_min"]), float(e["fin_min"]), float(e.get("dial_pct", e.get("tasa_ug_min", 0.0))))
+                    (
+                        float(e["ini_min"]),
+                        float(e["fin_min"]),
+                        float(e.get("dial_pct") if e.get("dial_pct") is not None else e.get("tasa_ug_min", 0.0)),
+                    )
                     for e in eventos if float(e["ini_min"]) < float(e["fin_min"])
                 ]
                 et_a, ce_a = simular_sevoflurano_1f(t_arr, tramos, k_s)
@@ -1144,19 +1152,27 @@ def simular_multi_api(
                 f_nom, mod_pk, ke0_str, peso, altura, sexo, edad
             )
             escala = 0.001 if f_nom == "Propofol" else 1.0
-            evs = [(float(e["ini_min"]), float(e["fin_min"]), float(e["tasa_ug_min"])) for e in eventos if float(e["ini_min"]) < float(e["fin_min"])]
-            if not evs:
+            evs = [
+                (float(e["ini_min"]), float(e["fin_min"]), float(e.get("tasa_ug_min", 0.0)))
+                for e in eventos if float(e["ini_min"]) < float(e["fin_min"])
+            ]
+            if not evs or V1 <= 0.0:
                 cp_dict[f_nom] = np.zeros_like(t_arr)
                 ce_dict[f_nom] = np.zeros_like(t_arr)
                 ke0_dict[f_nom] = float(ke0)
                 continue
 
-            def _ode(y, t_o):
+            def _ode(y, t_o, _evs=evs, _k10=k10, _k12=k12, _k21=k21, _k13=k13, _k31=k31, _ke0=ke0, _V1=V1, _esc=escala):
                 x1, x2, x3, ce = y
-                u = sum(r for a, b, r in evs if a <= t_o < b)
-                return [u - (k10 + k12 + k13) * x1 + k21 * x2 + k31 * x3, k12 * x1 - k21 * x2, k13 * x1 - k31 * x3, ke0 * ((x1 / V1) * escala - ce)]
+                u = sum(r for a, b, r in _evs if a <= t_o < b or (t_o == b and b == float(minutos_totales)))
+                return [
+                    u - (_k10 + _k12 + _k13) * x1 + _k21 * x2 + _k31 * x3,
+                    _k12 * x1 - _k21 * x2,
+                    _k13 * x1 - _k31 * x3,
+                    _ke0 * ((x1 / _V1) * _esc - ce),
+                ]
 
-            tcrit = sorted(list({t for a, b, _ in evs for t in (a, b) if 0.0 <= t <= minutos_simulacion}))
+            tcrit = sorted(list({t for a, b, _ in evs for t in (a, b) if 0.0 <= t <= float(minutos_totales)}))
             sol = odeint(_ode, [0.0, 0.0, 0.0, 0.0], t_arr, tcrit=tcrit if tcrit else None)
             cp_dict[f_nom] = np.clip((sol[:, 0] / V1) * escala, 0.0, None)
             ce_dict[f_nom] = np.clip(sol[:, 3], 0.0, None)
@@ -1164,16 +1180,35 @@ def simular_multi_api(
 
     meta = MULTI_INTERACCIONES.get(interaccion)
     z_arr = np.full_like(t_arr, np.nan)
-    isobolas_radar = {}
-    peeg_nsri = {}
+    isobolas_radar: Dict[str, Any] = {}
+    peeg_nsri: Dict[str, Any] = {}
+    meta_interaccion: Dict[str, Any] = {}
 
     if meta is not None:
         fx, fy, ff = meta["eje_x"], meta["eje_y"], meta.get("fondo")
+        meta_interaccion = {
+            "eje_x": fx,
+            "eje_y": fy,
+            "fondo": ff,
+            "tipo": meta["tipo"],
+            "z_lbl": meta["z_lbl"],
+            "z_lim": list(meta["z_lim"]),
+            "iso_hi": meta["iso_hi"],
+            "iso_lo": meta["iso_lo"],
+            "lbl_hi": meta["lbl_hi"],
+            "lbl_lo": meta["lbl_lo"],
+            "xlim": meta["xlim"],
+            "ylim": meta["ylim"],
+            "flim": meta.get("flim"),
+            "invert": meta["invert"],
+        }
+
         if fx in ce_dict and fy in ce_dict and (ff is None or ff in ce_dict):
             cz_arr = ce_dict[ff] if ff is not None else 0.0
-            z_arr = evaluar_interaccion_multi(interaccion, ce_dict[fx], ce_dict[fy], edad=edad, cz=cz_arr)
+            z_arr = evaluar_interaccion_multi(interaccion, ce_dict[fx], ce_dict[fy], edad=edad, cz_fondo=cz_arr)
 
-            y_max = max(float(meta["ylim"]), float(np.nanmax(ce_dict[fy])) * 1.15)
+            max_ce_y = float(np.nanmax(ce_dict[fy])) if len(ce_dict[fy]) > 0 else 0.0
+            y_max = max(float(meta["ylim"]), max_ce_y * 1.15)
             y_grid = np.linspace(0.0, y_max, 80)
             cf_pt = float(np.interp(t_eval_min, t_arr, ce_dict[ff])) if ff is not None else 0.0
             x_hi, x_lo = calcular_isobolas_multi(interaccion, y_grid, edad=edad, cz_fondo=cf_pt)
@@ -1182,6 +1217,8 @@ def simular_multi_api(
                 "eje_y": fy,
                 "fondo": ff,
                 "cf_fondo_en_t": cf_pt,
+                "xlim": float(meta["xlim"]),
+                "ylim": float(y_max),
                 "y_grid": clean_arr(y_grid),
                 "x_hi": clean_arr(x_hi),
                 "x_lo": clean_arr(x_lo),
@@ -1189,14 +1226,15 @@ def simular_multi_api(
                 "lbl_lo": meta["lbl_lo"],
             }
 
-        curvas_p = _estimar_peeg_paralelo_multi(ce_dict, ke0_dict, meta)
-        for lbl_p, arr_p, col_p, ls_p in curvas_p:
-            peeg_nsri[lbl_p] = {
-                "color": col_p,
-                "linestyle": ls_p,
-                "valor_en_t": float(np.interp(t_eval_min, t_arr, arr_p)),
-                "curva": clean_arr(np.round(arr_p, 2)),
-            }
+    meta_peeg = meta if meta is not None else {"farmacos": tuple(ce_dict.keys())}
+    curvas_p = _estimar_peeg_paralelo_multi(ce_dict, ke0_dict, meta_peeg)
+    for lbl_p, arr_p, col_p, ls_p in curvas_p:
+        peeg_nsri[lbl_p] = {
+            "color": col_p,
+            "linestyle": ls_p,
+            "valor_en_t": float(np.interp(t_eval_min, t_arr, arr_p)),
+            "curva": clean_arr(np.round(arr_p, 2)),
+        }
 
     return {
         "tiempo_minutos": np.round(t_arr, 2).tolist(),
@@ -1206,6 +1244,7 @@ def simular_multi_api(
         "mac": clean_arr(np.round(mac_arr, 3)) if mac_arr is not None else None,
         "pbpk_info": pbpk_info,
         "interaccion": interaccion,
+        "meta_interaccion": meta_interaccion,
         "z_tiempo": clean_arr(np.round(z_arr, 2)),
         "isobolas_radar": isobolas_radar,
         "peeg_nsri": peeg_nsri,
