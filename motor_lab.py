@@ -13,10 +13,6 @@ from motor_1f import evaluar_modelo_pd
 # =====================================================================
 # CELDA 13 (LAB 1/4): CATÁLOGOS, DEFAULTS Y EVALUADOR N-D DE ISÓBOLAS
 # =====================================================================
-import io
-import math
-import numpy as np
-
 PALETA = [
     '#1e88e5', '#e53935', '#43a047', '#8e24aa', '#fb8c00',
     '#00acc1', '#6d4c41', '#d81b60', '#3949ab', '#546e7a'
@@ -37,10 +33,12 @@ def _entradas_pares_para_farmaco(farmaco):
         for opt in ENTRADAS_OPTS:
             if opt in ('Tpeak objetivo (min)', 'Dilución (ug/ml)'):
                 continue
-            et = 'CeSEV libre (%)' if opt == 'Ce fármaco libre' else opt
+            et = 'etSEV libre (%)' if opt == 'Ce fármaco libre' else opt
             pares.append((et, opt))
         return pares
     return [(opt, opt) for opt in ENTRADAS_OPTS]
+
+
 SALIDAS_ESTATICAS = {'Ke0 (1/min)', 'V1 (L)', 'Cl1 (L/min)', 'k10 (1/min)', 'GC (L/min)', 'CRF (L)'}
 SALIDAS_DECAIMIENTO = {
     'Caída 50% Ce post-STOP (min)',
@@ -376,7 +374,7 @@ def _coagentes_disponibles(farmaco):
 
 
 def _evaluar_pd_vectorizado(nombre_pd, farmaco, ce, cp, edad_arr):
-    """Delega a evaluar_modelo_pd (Celda 7) como fuente única de verdad."""
+    """Delega a evaluar_modelo_pd (motor_1f.py) como fuente única de verdad."""
     return evaluar_modelo_pd(nombre_pd, farmaco, ce, cp, edad_arr)
 
 
@@ -1025,7 +1023,7 @@ def _etiqueta_eje_entrada(var, farmaco, unidad_iso='', align_stop=False):
     if var == 'Tiempo (min)' and align_stop:
         return 'Tiempo post-STOP (min)'
     if var == 'Ce fármaco libre':
-        return 'CeSEV libre (%)' if farmaco == 'Sevoflurano' else f"Ce {farmaco} libre ({_unidad_conc(farmaco)})"
+        return 'etSEV libre (%)' if farmaco == 'Sevoflurano' else f"Ce {farmaco} libre ({_unidad_conc(farmaco)})"
     if var == 'Co-agente libre (Prop/Sevo/Opio/Ket)':
         return f"Co-agente libre ({unidad_iso})" if unidad_iso else var
     return var
@@ -1053,15 +1051,15 @@ def _etiqueta_eje_salida(nom, unidad_iso='', umbral_ce=None, unidad_farm='ng/ml'
         return base
     return nom
 
+
 # =====================================================================
 # CELDA 14 (LAB 2/4): MOTOR CINÉTICO MULTIDIMENSIONAL (RK4 POR TRAMOS)
 # =====================================================================
-import numpy as np
-
 SALIDAS_SOLO_DINAMICAS = {
-    'Cp − Ce (ng/ml)', 'Cp − Ce (ug/ml)', 'Cp − Ce (%)',
-    'dCe/dt (ng/ml/min)', 'dCe/dt (ug/ml/min)', 'dCe/dt (%/min)',
-    'Histéresis (min)', 'Tiempo hasta pico Ce (min)'
+    'Cp − Ce (ng/ml)', 'Cp − Ce (ug/ml)', 'Cp − Ce (%)', 'etSEV% − CeSEV%',
+    'dCe/dt (ng/ml/min)', 'dCe/dt (ug/ml/min)', 'dCe/dt (%/min)', 'dCeSEV/dt (%/min)',
+    'Histéresis (min)', 'Histéresis etSEV–CeSEV (min)',
+    'Tiempo hasta pico Ce (min)', 'Tiempo hasta pico CeSEV (min)'
 }
 
 
@@ -1240,7 +1238,13 @@ def evaluar_escenario(
     dil_g  = mallas_nt.get('Dilución (ug/ml)', np.full(nt_shape, dil_def, dtype=float))
     fac_g  = mallas_nt.get('Factor de dosis (×)', None)
     tstop_ax = mallas_nt.get('Tiempo de corte STOP (min)', None)
-    ce_lib = mallas_nt.get('Ce fármaco libre', mallas_nt.get('Ce fármaco libre (ng/ml)', None))
+    ce_lib = mallas_nt.get(
+        'Ce fármaco libre',
+        mallas_nt.get(
+            'etSEV libre (%)',
+            mallas_nt.get('CeSEV libre (%)', mallas_nt.get('Ce fármaco libre (ng/ml)', None))
+        )
+    )
     co_lib = mallas_nt.get(
         'Co-agente libre (Prop/Sevo/Opio/Ket)',
         mallas_nt.get('Co-agente libre (Prop/Sevo/Ket)', np.full(nt_shape, float(co_fijo), dtype=float))
@@ -1261,9 +1265,9 @@ def evaluar_escenario(
         ]
         if incomp:
             return {
-                '_error': f'Con "Ce fármaco libre" no se simulan dosis en el tiempo, por lo que '
+                '_error': f'Con concentración libre no se simulan dosis en el tiempo, por lo que '
                           f'"{incomp[0]}" no aplica (saldría en 0).\n'
-                          f'Cambia el eje a "Tiempo (min)" o elige una salida basada en Ce, PD o Isobolograma.'
+                          f'Cambia el eje a "Tiempo (min)" o elige una salida basada en concentración, PD o Isobolograma.'
             }
 
     def _expandir_estatico(arr):
@@ -1360,8 +1364,10 @@ def evaluar_escenario(
         ce_eval = _expandir_estatico(ce_lib)
         cp_eval = ce_eval
         zeros_eval = np.zeros_like(ce_eval)
-        out['Histéresis (min)']           = zeros_eval
-        out['Tiempo hasta pico Ce (min)'] = zeros_eval
+        out['Histéresis (min)']              = zeros_eval
+        out['Tiempo hasta pico Ce (min)']    = zeros_eval
+        out['Histéresis etSEV–CeSEV (min)']  = zeros_eval
+        out['Tiempo hasta pico CeSEV (min)'] = zeros_eval
         for k_dec in SALIDAS_DECAIMIENTO:
             out[k_dec] = np.full_like(ce_eval, np.nan)
         _guardar_conc_out(
@@ -1420,8 +1426,8 @@ def evaluar_escenario(
             nan_full = np.full_like(_expandir_estatico(V1_raw), np.nan, dtype=float)
             ce_eval = nan_full.copy()
             cp_eval = nan_full.copy()
-            out['Histéresis (min)']           = nan_full.copy()
-            out['Tiempo hasta pico Ce (min)'] = nan_full.copy()
+            out['Histéresis (min)']              = nan_full.copy()
+            out['Tiempo hasta pico Ce (min)']    = nan_full.copy()
             out['Histéresis etSEV–CeSEV (min)']  = nan_full.copy()
             out['Tiempo hasta pico CeSEV (min)'] = nan_full.copy()
             for k_dec in SALIDAS_DECAIMIENTO:
@@ -1550,11 +1556,11 @@ def evaluar_escenario(
                 def _acomodar_t_p(arr_t):
                     if sin_no_tiempo: return arr_t[:, 0]
                     return np.moveaxis(arr_t, 0, time_pos)
-                ce_eval   = _acomodar_t_p(ce_t_all)
-                cp_eval   = _acomodar_t_p(cp_t_all)
+                ce_eval    = _acomodar_t_p(ce_t_all)
+                cp_eval    = _acomodar_t_p(cp_t_all)
                 insev_eval = _acomodar_t_p(in_t_all)
-                diff_eval = cp_eval - ce_eval
-                dce_eval  = _acomodar_t_p(np.gradient(ce_t_all, t_vals, axis=0) if len(t_vals) >= 2 else np.zeros_like(ce_t_all))
+                diff_eval  = cp_eval - ce_eval
+                dce_eval   = _acomodar_t_p(np.gradient(ce_t_all, t_vals, axis=0) if len(t_vals) >= 2 else np.zeros_like(ce_t_all))
             else:
                 ce_eval    = max_ce
                 cp_eval    = max_cp
@@ -1715,8 +1721,8 @@ def evaluar_escenario(
 
             valid_dyn = valid_dyn & np.isfinite(max_cp) & np.isfinite(max_ce) & (max_cp < 1e12) & (max_ce < 1e12)
 
-            out['Histéresis (min)']           = _expandir_estatico(np.where(valid_dyn, np.abs(t_max_ce - t_max_cp), np.nan))
-            out['Tiempo hasta pico Ce (min)'] = _expandir_estatico(np.where(valid_dyn, t_max_ce, np.nan))
+            out['Histéresis (min)']              = _expandir_estatico(np.where(valid_dyn, np.abs(t_max_ce - t_max_cp), np.nan))
+            out['Tiempo hasta pico Ce (min)']    = _expandir_estatico(np.where(valid_dyn, t_max_ce, np.nan))
             out['Histéresis etSEV–CeSEV (min)']  = out['Histéresis (min)']
             out['Tiempo hasta pico CeSEV (min)'] = out['Tiempo hasta pico Ce (min)']
             ce_fin_exp = _expandir_estatico(np.where(valid_dyn, ce_final, np.nan))
@@ -1729,9 +1735,9 @@ def evaluar_escenario(
                     ~valid_dyn, np.nan,
                     np.where(~ever_above_umb, 0.0, np.where(ce < umbral_val, t_fall_umb, np.nan))
                 )
-                out['Caída 50% Ce post-STOP (min)']     = _expandir_estatico(f50_clean)
-                out['Caída 80% Ce post-STOP (min)']     = _expandir_estatico(f80_clean)
-                out['Caída < Umbral Ce post-STOP (min)'] = _expandir_estatico(fumb_clean)
+                out['Caída 50% Ce post-STOP (min)']         = _expandir_estatico(f50_clean)
+                out['Caída 80% Ce post-STOP (min)']         = _expandir_estatico(f80_clean)
+                out['Caída < Umbral Ce post-STOP (min)']    = _expandir_estatico(fumb_clean)
                 out['Caída 50% CeSEV post-STOP (min)']      = out['Caída 50% Ce post-STOP (min)']
                 out['Caída 80% CeSEV post-STOP (min)']      = out['Caída 80% Ce post-STOP (min)']
                 out['Caída < Umbral CeSEV post-STOP (min)'] = out['Caída < Umbral Ce post-STOP (min)']
@@ -1752,8 +1758,8 @@ def evaluar_escenario(
                     return np.moveaxis(arr_t, 0, time_pos)
 
                 valid_exp = _expandir_estatico(valid_dyn)
-                ce_eval = np.where(valid_exp, _acomodar_t(ce_t), np.nan)
-                cp_eval = np.where(valid_exp, _acomodar_t(cp_t), np.nan)
+                ce_eval   = np.where(valid_exp, _acomodar_t(ce_t), np.nan)
+                cp_eval   = np.where(valid_exp, _acomodar_t(cp_t), np.nan)
                 diff_eval = np.where(valid_exp, _acomodar_t(cp_t - ce_t), np.nan)
                 dce_eval  = np.where(valid_exp, _acomodar_t(dce_t), np.nan)
 
@@ -1807,7 +1813,9 @@ def evaluar_escenario(
     if salidas_iso_req:
         if iso_item and iso_item != 'Ninguno':
             co_eval = _expandir_estatico(co_lib)
-            iso_res = evaluar_isobola_nd(iso_item, farmaco, ce_eval, edad_eval, co_eval, salidas_iso_req, eeg_sel=eeg_sel)
+            # Opción A: Sevoflurano evalúa isobologramas con etSEV% (cp_eval); fármacos IV con Ce (ce_eval)
+            conc_iso_eval = cp_eval if es_sevo else ce_eval
+            iso_res = evaluar_isobola_nd(iso_item, farmaco, conc_iso_eval, edad_eval, co_eval, salidas_iso_req, eeg_sel=eeg_sel)
             if mask_inval_eval is not None:
                 for k_iso, v_iso in list(iso_res.items()):
                     if k_iso != '_unit' and isinstance(v_iso, np.ndarray):
