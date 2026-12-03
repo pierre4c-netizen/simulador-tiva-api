@@ -5,12 +5,6 @@ import numpy as np
 from typing import Dict, Any
 from farmaco_math import FarmacoMatematica, clean_arr
 
-# =====================================================================
-# CELDA 6: DISPATCHER GENÉRICO DE ISÓBOLAS Y SUPERFICIES (ROUTER 2D)
-# =====================================================================
-import numpy as np
-from typing import Dict, Any
-
 
 class IsobolasDispatcher:
     """Enruta la lógica de cálculo de isobologramas 2D hacia FarmacoMatematica."""
@@ -279,7 +273,6 @@ class IsobolasDispatcher:
                 is_prop = 'Propofol' in iso_v
                 f_str = 'Propofol' if is_prop else 'Sevoflurano'
                 unit_str = 'ug/ml' if is_prop else '%'
-                other_lbl = 'Propofol' if is_prop else 'SEV'
 
                 ef_str = 'PSI'
                 tgt1, tgt2 = 25.0, 50.0
@@ -299,7 +292,8 @@ class IsobolasDispatcher:
                     'lbl_95': lbl1, 'lbl_50': lbl2,
                     'req_lbl_95': IsobolasDispatcher.format_eeg_labels(f"Req {lbl1}", req_curr_1, ce_curr, is_prop, iso_v, farmaco),
                     'req_lbl_50': IsobolasDispatcher.format_eeg_labels(f"Req {lbl2}", req_curr_2, ce_curr, is_prop, iso_v, farmaco),
-                    'xlabel': f'{other_lbl} ({unit_str})', 'unit': unit_str
+                    'xlabel': 'Ce Propofol (ug/ml)' if is_prop else 'etSEV (%)',
+                    'unit': unit_str
                 })
 
             elif 'Manyam 2006' in iso_v:
@@ -459,7 +453,7 @@ class IsobolasDispatcher:
                     'base_95': ec_s * K95, 'base_50': ec_s * K50,
                     'req_lbl_95': IsobolasDispatcher.format_eeg_labels(f'{lbl} 95%', r95, ce_curr, is_prop, iso_v, farmaco),
                     'req_lbl_50': IsobolasDispatcher.format_eeg_labels(f'{lbl} 50%', r50, ce_curr, is_prop, iso_v, farmaco),
-                    'xlabel': 'Ce Propofol (ug/ml)' if is_prop else 'Ce Sevoflurano (%)',
+                    'xlabel': 'Ce Propofol (ug/ml)' if is_prop else 'etSEV (%)',
                     'unit': 'ug/ml' if is_prop else '%'
                 })
 
@@ -948,6 +942,7 @@ class IsobolasDispatcher:
 
         return res
 
+
 def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
     """
     Fuente única de verdad para evaluar cualquier modelo PD (1D o N-D), incluyendo:
@@ -1015,18 +1010,16 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
     if nm in ('BIS (Eleveld 2018)', 'BIS con delay (Eleveld 2018)'):
         return FM.eleveld_2018_bis(ce_s, edad)
 
-    # --- 2. Sevoflurano monoterapia (Olofsen & Dahan 1999 — Tabla 2, Ec. 2) ---
+    # --- 2. Sevoflurano monoterapia (Opción A: evaluado sobre etSEV% = cp_s) ---
     if nm == 'BIS (Olofsen 1999)':
-        return FM.hill(ce_s, 1.14, 4.5, 94.5, 22.8)
+        return FM.hill(cp_s, 1.14, 4.5, 94.5, 22.8)
     if nm == 'SEF (Olofsen 1999)':
-        return FM.hill(ce_s, 1.37, 6.3, 23.9, 9.6)
+        return FM.hill(cp_s, 1.37, 6.3, 23.9, 9.6)
 
     # Fallback: modelos directos de Ketamina
     usa_cp = ('Abuhelwa' in nm or 'Schüttler 1987' in nm)
     res_k = FM.ketamina_pd(cp_s if usa_cp else ce_s, nm)
     return res_k if isinstance(res_k, np.ndarray) else np.full_like(ce_s, np.nan)
-
-
 
 
 def calcular_superficie_3d_1f(
@@ -1057,7 +1050,7 @@ def calcular_superficie_3d_1f(
         elif is_prop:
             x_max, xlab = 30.0, 'Ce Propofol (ug/ml)'
         else:
-            x_max, xlab = 8.0, 'etSEV%'
+            x_max, xlab = 8.0, 'etSEV (%)'
         ylab = 'Ce Fentanilo (ng/ml)'
     elif farmaco == 'Remifentanilo':
         if 'Jonkman' in ep:
@@ -1067,7 +1060,7 @@ def calcular_superficie_3d_1f(
         else:
             y_max = max(base_max, 10.0)
             x_max = 15.0 if is_prop else 8.0
-            xlab = 'Ce Propofol (ug/ml)' if is_prop else 'etSEV%'
+            xlab = 'Ce Propofol (ug/ml)' if is_prop else 'etSEV (%)'
         ylab = 'Ce Remifentanilo (ng/ml)'
     elif farmaco == 'Ketamina':
         y_max = max(base_max, 1000.0)
@@ -1076,14 +1069,14 @@ def calcular_superficie_3d_1f(
         elif is_prop:
             x_max, xlab = 15.0, 'Ce Propofol (ug/ml)'
         else:
-            x_max, xlab = 8.0, 'etSEV%'
+            x_max, xlab = 8.0, 'etSEV (%)'
         ylab = 'Ce Ketamina (ng/ml)'
     elif farmaco == 'Propofol':
         y_max = max(base_max, 15.0)
         if is_ket:
             x_max, xlab = 1000.0, 'Ce Ketamina (ng/ml)'
         elif is_sevo:
-            x_max, xlab = 8.0, 'etSEV%'
+            x_max, xlab = 8.0, 'etSEV (%)'
         elif is_fent:
             x_max, xlab = 10.0, 'Ce Fentanilo (ng/ml)'
         else:
@@ -1097,7 +1090,7 @@ def calcular_superficie_3d_1f(
             x_max, xlab = 10.0, 'Ce Fentanilo (ng/ml)'
         else:
             x_max, xlab = 15.0, 'Ce Remifentanilo (ng/ml)'
-        ylab = 'etSEV%'
+        ylab = 'etSEV (%)'
 
     x_m = np.linspace(0.0, x_max, res)
     y_m = np.linspace(0.0, y_max, res)
