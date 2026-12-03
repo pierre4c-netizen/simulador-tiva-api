@@ -561,6 +561,13 @@ _MANYAM_2006_PARAMS = {
 }
 
 
+def _etiqueta_eje_multi(farmaco: str) -> str:
+    if farmaco == 'Sevoflurano':
+        return 'etSEV (%)'
+    u = MULTI_FARMACOS_META.get(farmaco, {}).get('unidad', '')
+    return f"{farmaco} Ce ({u})" if u else f"{farmaco} Ce"
+
+
 def _heyse_2014_params(nombre_inter: str):
     if 'BIS' in nombre_inter:
         return 89.5, 1.88, 27.3, (2.29 if 'post' in nombre_inter else 1.99)
@@ -951,9 +958,10 @@ def calcular_isoplanos_3d_triple(nombre_inter: str, X_grid: np.ndarray, Y_grid: 
     return z_hi, z_lo
 
 
-def _estimar_peeg_paralelo_multi(ce_dict: dict, ke0_dict: dict, meta_inter: dict):
+def _estimar_peeg_paralelo_multi(pd_dict: dict, ke0_dict: dict, meta_inter: dict):
     """Devuelve TODAS las curvas pEEG y NSRI (Hannivoort 2016) correspondientes a la pareja o triple del
-    isobolograma seleccionado (sea o no de pEEG/NSRI), excluyendo combinaciones con Ketamina."""
+    isobolograma seleccionado (sea o no de pEEG/NSRI), excluyendo combinaciones con Ketamina.
+    Recibe pd_dict donde Sevoflurano ya corresponde a etSEV% (Cp) y los fármacos IV a Ce."""
     FM = FarmacoMatematica
     if not meta_inter:
         return []
@@ -962,67 +970,67 @@ def _estimar_peeg_paralelo_multi(ce_dict: dict, ke0_dict: dict, meta_inter: dict
         return []
 
     def _ok(f):
-        return (f in ce_dict) and (ke0_dict.get(f, 0.0) > 0.0)
+        return (f in pd_dict) and (ke0_dict.get(f, 0.0) > 0.0)
 
     curvas = []
     if f_inter == {'Propofol', 'Remifentanilo', 'Fentanilo'} and _ok('Propofol') and _ok('Remifentanilo') and _ok('Fentanilo'):
         curvas.append((
             'BIS Triple (Jeleazcov 2008)',
-            FM.jeleazcov_2008_bis(ce_dict['Propofol'], ce_dict['Remifentanilo'], ce_dict['Fentanilo']),
+            FM.jeleazcov_2008_bis(pd_dict['Propofol'], pd_dict['Remifentanilo'], pd_dict['Fentanilo']),
             '#0288d1', '-.'
         ))
     elif f_inter == {'Propofol', 'Remifentanilo', 'Sevoflurano'} and _ok('Propofol') and _ok('Remifentanilo') and _ok('Sevoflurano'):
         curvas.append((
             'NSRI Triple (Hannivoort 2016)',
-            FM.hannivoort_2016_nsri(ce_dict['Sevoflurano'], ce_dict['Propofol'], ce_dict['Remifentanilo']),
+            FM.hannivoort_2016_nsri(pd_dict['Sevoflurano'], pd_dict['Propofol'], pd_dict['Remifentanilo']),
             '#d81b60', '-.'
         ))
     elif f_inter == {'Propofol', 'Remifentanilo'} and _ok('Propofol') and _ok('Remifentanilo'):
         curvas.append((
             'BIS (Bouillon 2004)',
-            FM.bouillon_2004_bis(ce_dict['Propofol'], ce_dict['Remifentanilo']),
+            FM.bouillon_2004_bis(pd_dict['Propofol'], pd_dict['Remifentanilo']),
             '#0288d1', '-.'
         ))
         curvas.append((
             'BIS (Jeleazcov 2008)',
-            FM.jeleazcov_2008_bis(ce_dict['Propofol'], ce_dict['Remifentanilo'], 0.0),
+            FM.jeleazcov_2008_bis(pd_dict['Propofol'], pd_dict['Remifentanilo'], 0.0),
             '#00897b', '--'
         ))
         curvas.append((
             'PSI-2 (Kuizenga 2019)',
-            FM.kuizenga_2019_prob(ce_dict['Propofol'], 'Propofol', 'PSI', ce_dict['Remifentanilo']),
+            FM.kuizenga_2019_prob(pd_dict['Propofol'], 'Propofol', 'PSI', pd_dict['Remifentanilo']),
             '#ef6c00', ':'
         ))
         curvas.append((
             'NSRI (Hannivoort 2016)',
-            FM.hannivoort_2016_nsri(0.0, ce_dict['Propofol'], ce_dict['Remifentanilo']),
+            FM.hannivoort_2016_nsri(0.0, pd_dict['Propofol'], pd_dict['Remifentanilo']),
             '#d81b60', '-.'
         ))
     elif f_inter == {'Propofol', 'Fentanilo'} and _ok('Propofol') and _ok('Fentanilo'):
         curvas.append((
             'BIS (Jeleazcov 2008)',
-            FM.jeleazcov_2008_bis(ce_dict['Propofol'], 0.0, ce_dict['Fentanilo']),
+            FM.jeleazcov_2008_bis(pd_dict['Propofol'], 0.0, pd_dict['Fentanilo']),
             '#0288d1', '-.'
         ))
         curvas.append((
             'BIS (Wiczling 2016)',
-            FM.wiczling_2016_bis(ce_dict['Propofol'], ce_dict['Fentanilo']),
+            FM.wiczling_2016_bis(pd_dict['Propofol'], pd_dict['Fentanilo']),
             '#00897b', '--'
         ))
         curvas.append((
             'BIS (Bienert 2020)',
-            FM.bienert_2020_bis(ce_dict['Propofol'], ce_dict['Fentanilo']),
+            FM.bienert_2020_bis(pd_dict['Propofol'], pd_dict['Fentanilo']),
             '#ef6c00', ':'
         ))
     elif f_inter == {'Remifentanilo', 'Fentanilo'} and _ok('Remifentanilo') and _ok('Fentanilo'):
         curvas.append((
             'BIS (Jeleazcov 2008)',
-            FM.jeleazcov_2008_bis(0.0, ce_dict['Remifentanilo'], ce_dict['Fentanilo']),
+            FM.jeleazcov_2008_bis(0.0, pd_dict['Remifentanilo'], pd_dict['Fentanilo']),
             '#0288d1', '-.'
         ))
     elif f_inter == {'Sevoflurano', 'Remifentanilo'} and _ok('Sevoflurano') and _ok('Remifentanilo'):
-        cs = ce_dict['Sevoflurano']
-        cr = ce_dict['Remifentanilo']
+        cs = pd_dict['Sevoflurano']
+        cr = pd_dict['Remifentanilo']
         curvas.append((
             'BIS (Manyam 2007)',
             FM.manyam_2007_sevo_principal_bis(cr, cs),
@@ -1071,7 +1079,7 @@ def _estimar_peeg_paralelo_multi(ce_dict: dict, ke0_dict: dict, meta_inter: dict
     elif f_inter == {'Propofol', 'Sevoflurano'} and _ok('Propofol') and _ok('Sevoflurano'):
         curvas.append((
             'NSRI (Hannivoort 2016)',
-            FM.hannivoort_2016_nsri(ce_dict['Sevoflurano'], ce_dict['Propofol'], 0.0),
+            FM.hannivoort_2016_nsri(pd_dict['Sevoflurano'], pd_dict['Propofol'], 0.0),
             '#d81b60', '-.'
         ))
     return curvas
@@ -1178,6 +1186,13 @@ def simular_multi_api(
             ce_dict[f_nom] = np.clip(sol[:, 3], 0.0, None)
             ke0_dict[f_nom] = float(ke0)
 
+    # Opción A: Sevoflurano usa etSEV% (cp_dict) para interacciones, radar 2D y pEEG/NSRI;
+    # los fármacos IV usan Ce (ce_dict). cp_dict y ce_dict se devuelven intactos para PK.
+    pd_dict = {
+        k: (cp_dict[k] if k == "Sevoflurano" and k in cp_dict else v)
+        for k, v in ce_dict.items()
+    }
+
     meta = MULTI_INTERACCIONES.get(interaccion)
     z_arr = np.full_like(t_arr, np.nan)
     isobolas_radar: Dict[str, Any] = {}
@@ -1203,20 +1218,33 @@ def simular_multi_api(
             "invert": meta["invert"],
         }
 
-        if fx in ce_dict and fy in ce_dict and (ff is None or ff in ce_dict):
-            cz_arr = ce_dict[ff] if ff is not None else 0.0
-            z_arr = evaluar_interaccion_multi(interaccion, ce_dict[fx], ce_dict[fy], edad=edad, cz_fondo=cz_arr)
+        if fx in pd_dict and fy in pd_dict and (ff is None or ff in pd_dict):
+            cz_arr = pd_dict[ff] if ff is not None else 0.0
+            z_arr = evaluar_interaccion_multi(interaccion, pd_dict[fx], pd_dict[fy], edad=edad, cz_fondo=cz_arr)
 
-            max_ce_y = float(np.nanmax(ce_dict[fy])) if len(ce_dict[fy]) > 0 else 0.0
-            y_max = max(float(meta["ylim"]), max_ce_y * 1.15)
+            max_y_obs = float(np.nanmax(pd_dict[fy])) if len(pd_dict[fy]) > 0 else 0.0
+            y_max = max(float(meta["ylim"]), max_y_obs * 1.15)
             y_grid = np.linspace(0.0, y_max, 80)
-            cf_pt = float(np.interp(t_eval_min, t_arr, ce_dict[ff])) if ff is not None else 0.0
+            cf_pt_raw = float(np.interp(t_eval_min, t_arr, pd_dict[ff])) if ff is not None else 0.0
+            cf_pt = cf_pt_raw if np.isfinite(cf_pt_raw) else 0.0
             x_hi, x_lo = calcular_isobolas_multi(interaccion, y_grid, edad=edad, cz_fondo=cf_pt)
+
+            nota_corte = ""
+            if ff is not None:
+                if ff == "Sevoflurano":
+                    nota_corte = f"Corte en t={t_eval_min:.1f} min · etSEV = {cf_pt:.2f} %"
+                else:
+                    u_f = MULTI_FARMACOS_META.get(ff, {}).get("unidad", "")
+                    nota_corte = f"Corte en t={t_eval_min:.1f} min · {ff} Ce = {cf_pt:.2f} {u_f}"
+
             isobolas_radar = {
                 "eje_x": fx,
                 "eje_y": fy,
                 "fondo": ff,
-                "cf_fondo_en_t": cf_pt,
+                "xlabel": _etiqueta_eje_multi(fx),
+                "ylabel": _etiqueta_eje_multi(fy),
+                "nota": nota_corte,
+                "cf_fondo_en_t": round(cf_pt, 3),
                 "xlim": float(meta["xlim"]),
                 "ylim": float(y_max),
                 "y_grid": clean_arr(y_grid),
@@ -1226,13 +1254,14 @@ def simular_multi_api(
                 "lbl_lo": meta["lbl_lo"],
             }
 
-    meta_peeg = meta if meta is not None else {"farmacos": tuple(ce_dict.keys())}
-    curvas_p = _estimar_peeg_paralelo_multi(ce_dict, ke0_dict, meta_peeg)
+    meta_peeg = meta if meta is not None else {"farmacos": tuple(pd_dict.keys())}
+    curvas_p = _estimar_peeg_paralelo_multi(pd_dict, ke0_dict, meta_peeg)
     for lbl_p, arr_p, col_p, ls_p in curvas_p:
+        val_t = float(np.interp(t_eval_min, t_arr, arr_p))
         peeg_nsri[lbl_p] = {
             "color": col_p,
             "linestyle": ls_p,
-            "valor_en_t": float(np.interp(t_eval_min, t_arr, arr_p)),
+            "valor_en_t": round(val_t, 2) if np.isfinite(val_t) else None,
             "curva": clean_arr(np.round(arr_p, 2)),
         }
 
