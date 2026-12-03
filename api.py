@@ -41,7 +41,9 @@ def _normalizar_modelo_pk(modelo_pk: str) -> str:
 
 
 def _clean_nd(obj, decimals: int = 4):
-    """Convierte arreglos NumPy N-D a listas JSON seguras (NaN/Inf -> None)."""
+    """Convierte arreglos NumPy N-D a listas JSON seguras (NaN/Inf/None -> None)."""
+    if obj is None:
+        return None
     arr = np.asarray(obj, dtype=float)
     if arr.ndim == 0:
         val = float(arr)
@@ -346,15 +348,25 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
             isobolas_clasicas[iso_nom] = {"ce_50": clean_arr(r_cls["x50"]), "ce_95": clean_arr(r_cls["x95"])}
 
     # --- E. MODO DINÁMICO 2D (CON pEEG Y NSRI PROYECTADO) ---
+    # Opción A: Sevoflurano usa etSEV% (Cp) en isobologramas y proyecciones pEEG/NSRI
+    conc_iso = Cp if farmaco == "Sevoflurano" else Ce
+
     grafico_dinamico_iso: Dict[str, Any] = {"activo": False}
     if datos.isobolograma_2d not in ("Ninguno", "Ninguna") and datos.isobolograma_2d in iso_res_cache and datos.tipo_grafico_iso != "Clásico":
-        r_dyn = IsobolasDispatcher.calcular_2d(datos.isobolograma_2d, Ce, float(Ce[-1]) if len(Ce) > 0 else 0.0, datos.edad_anos, farmaco)
+        r_dyn = IsobolasDispatcher.calcular_2d(
+            datos.isobolograma_2d,
+            conc_iso,
+            float(conc_iso[-1]) if len(conc_iso) > 0 else 0.0,
+            datos.edad_anos,
+            farmaco,
+        )
         req50_arr = r_dyn["x95"] if "Jonkman" in datos.isobolograma_2d else r_dyn["x50"]
         req95_arr = r_dyn["x50"] if "Jonkman" in datos.isobolograma_2d else r_dyn["x95"]
         base_50 = float(r_dyn["base_50"]) if r_dyn.get("base_50") is not None else np.nan
         base_95 = float(r_dyn["base_95"]) if r_dyn.get("base_95") is not None else np.nan
         unit = r_dyn["unit"]
         nombre_droga = datos.isobolograma_2d.split(" ")[0]
+        etiqueta_droga = "etSEV" if nombre_droga == "Sevoflurano" else nombre_droga
         curvas = []
 
         if "Requerimiento" in datos.tipo_grafico_iso:
@@ -372,74 +384,74 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
                 if "NSRI" in tipo_iso:
                     lbl_eeg = "NSRI"
                     if farmaco == "Propofol" and is_remi:
-                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(0.0, Ce, req50_arr), FM.hannivoort_2016_nsri(0.0, Ce, req95_arr)
+                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(0.0, conc_iso, req50_arr), FM.hannivoort_2016_nsri(0.0, conc_iso, req95_arr)
                     elif farmaco == "Propofol" and is_sevo:
-                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(req50_arr, Ce, 0.0), FM.hannivoort_2016_nsri(req95_arr, Ce, 0.0)
+                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(req50_arr, conc_iso, 0.0), FM.hannivoort_2016_nsri(req95_arr, conc_iso, 0.0)
                     elif farmaco == "Sevoflurano" and is_remi:
-                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(Ce, 0.0, req50_arr), FM.hannivoort_2016_nsri(Ce, 0.0, req95_arr)
+                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(conc_iso, 0.0, req50_arr), FM.hannivoort_2016_nsri(conc_iso, 0.0, req95_arr)
                     elif farmaco == "Sevoflurano" and is_prop:
-                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(Ce, req50_arr, 0.0), FM.hannivoort_2016_nsri(Ce, req95_arr, 0.0)
+                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(conc_iso, req50_arr, 0.0), FM.hannivoort_2016_nsri(conc_iso, req95_arr, 0.0)
                     elif farmaco == "Remifentanilo" and is_prop:
-                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(0.0, req50_arr, Ce), FM.hannivoort_2016_nsri(0.0, req95_arr, Ce)
+                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(0.0, req50_arr, conc_iso), FM.hannivoort_2016_nsri(0.0, req95_arr, conc_iso)
                     elif farmaco == "Remifentanilo" and is_sevo:
-                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(req50_arr, 0.0, Ce), FM.hannivoort_2016_nsri(req95_arr, 0.0, Ce)
+                        bis50_arr, bis95_arr = FM.hannivoort_2016_nsri(req50_arr, 0.0, conc_iso), FM.hannivoort_2016_nsri(req95_arr, 0.0, conc_iso)
                 elif farmaco == "Propofol":
                     if is_fent:
                         if "Wiczling" in tipo_iso:
-                            bis50_arr, bis95_arr = FM.wiczling_2016_prop_principal_bis(req50_arr, Ce), FM.wiczling_2016_prop_principal_bis(req95_arr, Ce)
+                            bis50_arr, bis95_arr = FM.wiczling_2016_prop_principal_bis(req50_arr, conc_iso), FM.wiczling_2016_prop_principal_bis(req95_arr, conc_iso)
                         elif "Bienert" in tipo_iso:
-                            bis50_arr, bis95_arr = FM.bienert_2020_prop_principal_bis(req50_arr, Ce), FM.bienert_2020_prop_principal_bis(req95_arr, Ce)
+                            bis50_arr, bis95_arr = FM.bienert_2020_prop_principal_bis(req50_arr, conc_iso), FM.bienert_2020_prop_principal_bis(req95_arr, conc_iso)
                         elif "Jeleazcov" in tipo_iso:
-                            bis50_arr, bis95_arr = FM.jeleazcov_2008_prop_principal_bis(req50_arr, Ce, "Fentanilo"), FM.jeleazcov_2008_prop_principal_bis(req95_arr, Ce, "Fentanilo")
+                            bis50_arr, bis95_arr = FM.jeleazcov_2008_prop_principal_bis(req50_arr, conc_iso, "Fentanilo"), FM.jeleazcov_2008_prop_principal_bis(req95_arr, conc_iso, "Fentanilo")
                     elif is_remi:
                         if "PSI" in tipo_iso:
                             lbl_eeg = "PSI"
-                            bis50_arr, bis95_arr = FM.kuizenga_2019_prop_principal_prob(req50_arr, Ce), FM.kuizenga_2019_prop_principal_prob(req95_arr, Ce)
+                            bis50_arr, bis95_arr = FM.kuizenga_2019_prop_principal_prob(req50_arr, conc_iso), FM.kuizenga_2019_prop_principal_prob(req95_arr, conc_iso)
                         elif "Bouillon" in tipo_iso:
-                            bis50_arr, bis95_arr = FM.bouillon_2004_prop_principal_bis(req50_arr, Ce), FM.bouillon_2004_prop_principal_bis(req95_arr, Ce)
+                            bis50_arr, bis95_arr = FM.bouillon_2004_prop_principal_bis(req50_arr, conc_iso), FM.bouillon_2004_prop_principal_bis(req95_arr, conc_iso)
                         elif "Jeleazcov" in tipo_iso:
-                            bis50_arr, bis95_arr = FM.jeleazcov_2008_prop_principal_bis(req50_arr, Ce, "Remifentanilo"), FM.jeleazcov_2008_prop_principal_bis(req95_arr, Ce, "Remifentanilo")
+                            bis50_arr, bis95_arr = FM.jeleazcov_2008_prop_principal_bis(req50_arr, conc_iso, "Remifentanilo"), FM.jeleazcov_2008_prop_principal_bis(req95_arr, conc_iso, "Remifentanilo")
                 elif farmaco == "Sevoflurano" and is_remi:
                     if "PSI" in tipo_iso:
                         lbl_eeg = "PSI"
-                        bis50_arr, bis95_arr = FM.kuizenga_2019_sevo_principal_prob(req50_arr, Ce), FM.kuizenga_2019_sevo_principal_prob(req95_arr, Ce)
+                        bis50_arr, bis95_arr = FM.kuizenga_2019_sevo_principal_prob(req50_arr, conc_iso), FM.kuizenga_2019_sevo_principal_prob(req95_arr, conc_iso)
                     elif tipo_iso == "Requerimiento Dinámico BIS":
-                        bis50_arr, bis95_arr = FM.manyam_2007_sevo_principal_bis(req50_arr, Ce), FM.manyam_2007_sevo_principal_bis(req95_arr, Ce)
+                        bis50_arr, bis95_arr = FM.manyam_2007_sevo_principal_bis(req50_arr, conc_iso), FM.manyam_2007_sevo_principal_bis(req95_arr, conc_iso)
                     elif "laringoscopia" in tipo_iso:
                         is_post = "post" in tipo_iso
                         if "SE " in tipo_iso: e0, gm, c50r, c50s, lbl_eeg = 97.1, 1.87, 16.2, (2.13 if is_post else 1.82), "SE"
                         elif "RE " in tipo_iso: e0, gm, c50r, c50s, lbl_eeg = 103.0, 2.08, 18.2, (2.24 if is_post else 1.88), "RE"
                         else: e0, gm, c50r, c50s, lbl_eeg = 89.5, 1.88, 27.3, (2.29 if is_post else 1.99), "BIS"
-                        bis50_arr, bis95_arr = FM.heyse_2014_sevo_principal_prob(req50_arr, Ce, e0, c50s, c50r, gm), FM.heyse_2014_sevo_principal_prob(req95_arr, Ce, e0, c50s, c50r, gm)
+                        bis50_arr, bis95_arr = FM.heyse_2014_sevo_principal_prob(req50_arr, conc_iso, e0, c50s, c50r, gm), FM.heyse_2014_sevo_principal_prob(req95_arr, conc_iso, e0, c50s, c50r, gm)
                 elif farmaco == "Fentanilo" and is_remi and "Jeleazcov" in tipo_iso:
-                    bis50_arr, bis95_arr = FM.jeleazcov_2008_bis(0.0, req50_arr, Ce), FM.jeleazcov_2008_bis(0.0, req95_arr, Ce)
+                    bis50_arr, bis95_arr = FM.jeleazcov_2008_bis(0.0, req50_arr, conc_iso), FM.jeleazcov_2008_bis(0.0, req95_arr, conc_iso)
                 elif farmaco == "Remifentanilo" and is_fent and "Jeleazcov" in tipo_iso:
-                    bis50_arr, bis95_arr = FM.jeleazcov_2008_bis(0.0, Ce, req50_arr), FM.jeleazcov_2008_bis(0.0, Ce, req95_arr)
+                    bis50_arr, bis95_arr = FM.jeleazcov_2008_bis(0.0, conc_iso, req50_arr), FM.jeleazcov_2008_bis(0.0, conc_iso, req95_arr)
                 elif farmaco == "Fentanilo" and is_prop:
                     if "Wiczling" in tipo_iso:
-                        bis50_arr, bis95_arr = FM.wiczling_2016_bis(req50_arr, Ce), FM.wiczling_2016_bis(req95_arr, Ce)
+                        bis50_arr, bis95_arr = FM.wiczling_2016_bis(req50_arr, conc_iso), FM.wiczling_2016_bis(req95_arr, conc_iso)
                     elif "Bienert" in tipo_iso:
-                        bis50_arr, bis95_arr = FM.bienert_2020_bis(req50_arr, Ce), FM.bienert_2020_bis(req95_arr, Ce)
+                        bis50_arr, bis95_arr = FM.bienert_2020_bis(req50_arr, conc_iso), FM.bienert_2020_bis(req95_arr, conc_iso)
                     elif "Jeleazcov" in tipo_iso:
-                        bis50_arr, bis95_arr = FM.jeleazcov_2008_bis(req50_arr, 0.0, Ce), FM.jeleazcov_2008_bis(req95_arr, 0.0, Ce)
+                        bis50_arr, bis95_arr = FM.jeleazcov_2008_bis(req50_arr, 0.0, conc_iso), FM.jeleazcov_2008_bis(req95_arr, 0.0, conc_iso)
                 elif farmaco == "Remifentanilo":
                     if "PSI" in tipo_iso:
                         lbl_eeg = "PSI"
                         f_s = "Propofol" if is_prop else "Sevoflurano"
-                        bis50_arr, bis95_arr = FM.kuizenga_2019_prob(req50_arr, f_s, "PSI", Ce), FM.kuizenga_2019_prob(req95_arr, f_s, "PSI", Ce)
+                        bis50_arr, bis95_arr = FM.kuizenga_2019_prob(req50_arr, f_s, "PSI", conc_iso), FM.kuizenga_2019_prob(req95_arr, f_s, "PSI", conc_iso)
                     elif is_prop and "Jeleazcov" in tipo_iso:
-                        bis50_arr, bis95_arr = FM.jeleazcov_2008_bis(req50_arr, Ce, 0.0), FM.jeleazcov_2008_bis(req95_arr, Ce, 0.0)
+                        bis50_arr, bis95_arr = FM.jeleazcov_2008_bis(req50_arr, conc_iso, 0.0), FM.jeleazcov_2008_bis(req95_arr, conc_iso, 0.0)
                     elif is_prop and "BIS" in tipo_iso:
-                        bis50_arr, bis95_arr = FM.bouillon_2004_bis(req50_arr, Ce), FM.bouillon_2004_bis(req95_arr, Ce)
+                        bis50_arr, bis95_arr = FM.bouillon_2004_bis(req50_arr, conc_iso), FM.bouillon_2004_bis(req95_arr, conc_iso)
                     elif is_sevo:
                         if tipo_iso == "Requerimiento Dinámico BIS":
-                            bis50_arr, bis95_arr = FM.estimar_bis_global(req50_arr, Ce), FM.estimar_bis_global(req95_arr, Ce)
+                            bis50_arr, bis95_arr = FM.estimar_bis_global(req50_arr, conc_iso), FM.estimar_bis_global(req95_arr, conc_iso)
                         elif "laringoscopia" in tipo_iso:
                             is_post = "post" in tipo_iso
                             if "SE " in tipo_iso: e0, gm, c50r, c50s, lbl_eeg = 97.1, 1.87, 16.2, (2.13 if is_post else 1.82), "SE"
                             elif "RE " in tipo_iso: e0, gm, c50r, c50s, lbl_eeg = 103.0, 2.08, 18.2, (2.24 if is_post else 1.88), "RE"
                             else: e0, gm, c50r, c50s, lbl_eeg = 89.5, 1.88, 27.3, (2.29 if is_post else 1.99), "BIS"
-                            bis50_arr, bis95_arr = FM.heyse_2014_prob(req50_arr, Ce, e0, c50s, c50r, gm), FM.heyse_2014_prob(req95_arr, Ce, e0, c50s, c50r, gm)
+                            bis50_arr, bis95_arr = FM.heyse_2014_prob(req50_arr, conc_iso, e0, c50s, c50r, gm), FM.heyse_2014_prob(req95_arr, conc_iso, e0, c50s, c50r, gm)
 
                 if bis50_arr is not None and bis95_arr is not None:
                     curvas.append({"nombre": f"{lbl_eeg} si Req. 50%", "color": "#4dd0e1", "es_linea_punteada": True, "es_eje_secundario": True, "es_area": False, "datos": clean_arr(bis50_arr)})
@@ -448,8 +460,8 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
         elif "Ahorro" in datos.tipo_grafico_iso:
             b50_ok = (not np.isnan(base_50)) and (base_50 > 0)
             b95_ok = (not np.isnan(base_95)) and (base_95 > 0)
-            ahorro_50 = (1.0 - req50_arr / base_50) * 100.0 if b50_ok else np.zeros_like(Ce)
-            ahorro_95 = (1.0 - req95_arr / base_95) * 100.0 if b95_ok else np.zeros_like(Ce)
+            ahorro_50 = (1.0 - req50_arr / base_50) * 100.0 if b50_ok else np.zeros_like(conc_iso)
+            ahorro_95 = (1.0 - req95_arr / base_95) * 100.0 if b95_ok else np.zeros_like(conc_iso)
             curvas.append({"nombre": "Ahorro 50% (%)", "color": "#ba68c8", "es_linea_punteada": True, "es_eje_secundario": False, "es_area": False, "datos": clean_arr(ahorro_50)})
             curvas.append({"nombre": "Ahorro 95% (%)", "color": "#7b1fa2", "es_linea_punteada": False, "es_eje_secundario": False, "es_area": False, "datos": clean_arr(ahorro_95)})
 
@@ -457,14 +469,14 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
             is_95 = "95%" in datos.tipo_grafico_iso
             req_arr = req95_arr if is_95 else req50_arr
             base_val = base_95 if is_95 else base_50
-            ahorro_arr = np.clip((1.0 - req_arr / base_val) * 100.0, 0.0, 100.0) if (not np.isnan(base_val)) and (base_val > 0) else np.zeros_like(Ce)
+            ahorro_arr = np.clip((1.0 - req_arr / base_val) * 100.0, 0.0, 100.0) if (not np.isnan(base_val)) and (base_val > 0) else np.zeros_like(conc_iso)
             curvas.append({"nombre": f"Aporte {farmaco} (%)", "color": "#4caf50", "es_linea_punteada": False, "es_eje_secundario": False, "es_area": True, "datos": clean_arr(ahorro_arr)})
-            curvas.append({"nombre": f"Aporte {nombre_droga} (%)", "color": "#ff9800", "es_linea_punteada": False, "es_eje_secundario": False, "es_area": True, "datos": clean_arr(np.full_like(Ce, 100.0))})
+            curvas.append({"nombre": f"Aporte {nombre_droga} (%)", "color": "#ff9800", "es_linea_punteada": False, "es_eje_secundario": False, "es_area": True, "datos": clean_arr(np.full_like(conc_iso, 100.0))})
 
         grafico_dinamico_iso = {
             "activo": True,
             "titulo_grafico": f"{datos.tipo_grafico_iso} - {datos.isobolograma_2d}",
-            "etiqueta_y": f"{nombre_droga} ({unit})" if "Requerimiento" in datos.tipo_grafico_iso else "Porcentaje (%)",
+            "etiqueta_y": f"{etiqueta_droga} ({unit})" if "Requerimiento" in datos.tipo_grafico_iso else "Porcentaje (%)",
             "etiqueta_y2": ("NSRI Proyectado" if "NSRI" in datos.tipo_grafico_iso else "EEG Proyectado") if "Requerimiento" in datos.tipo_grafico_iso else None,
             "limite_y": 105.0 if "Requerimiento" not in datos.tipo_grafico_iso else None,
             "curvas": curvas,
