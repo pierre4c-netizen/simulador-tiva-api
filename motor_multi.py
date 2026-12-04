@@ -1,5 +1,5 @@
 # =====================================================================
-# motor_multi.py — Motor Multi-Fármaco (67 interacciones, pEEG + NSRI paralelos)
+# motor_multi.py — Motor Multi-Fármaco (67 interacciones, pEEG + NSRI y 3D)
 # =====================================================================
 import numpy as np
 from scipy.integrate import odeint
@@ -561,6 +561,14 @@ _MANYAM_2006_PARAMS = {
 }
 
 
+def _clean_2d(mat: np.ndarray) -> List[List[Optional[float]]]:
+    """Convierte una matriz 2D de numpy a listas JSON-seguras (NaN/Inf -> None)."""
+    return [
+        [float(v) if np.isfinite(v) else None for v in row]
+        for row in np.asarray(mat, dtype=float)
+    ]
+
+
 def _etiqueta_eje_multi(farmaco: str) -> str:
     if farmaco == 'Sevoflurano':
         return 'etSEV (%)'
@@ -1096,7 +1104,7 @@ def simular_multi_api(
     t_eval_min: float = 15.0,
 ) -> Dict[str, Any]:
     """Simula 2 o más fármacos simultáneos (IV + Sevoflurano estándar/PBPK) y devuelve
-    curvas PK, interacción Z(t), isóbolas 2D, todas las curvas pEEG + NSRI y valores en t_eval_min."""
+    curvas PK, interacción Z(t), isóbolas 2D, superficie/isoplanos 3D y curvas pEEG + NSRI."""
     max_ev_fin = 0.0
     for cfg in farmacos_config.values():
         for e in cfg.get("eventos", []):
@@ -1186,7 +1194,7 @@ def simular_multi_api(
             ce_dict[f_nom] = np.clip(sol[:, 3], 0.0, None)
             ke0_dict[f_nom] = float(ke0)
 
-    # Opción A: Sevoflurano usa etSEV% (cp_dict) para interacciones, radar 2D y pEEG/NSRI;
+    # Opción A: Sevoflurano usa etSEV% (cp_dict) para interacciones, radar 2D, 3D y pEEG/NSRI;
     # los fármacos IV usan Ce (ce_dict). cp_dict y ce_dict se devuelven intactos para PK.
     pd_dict = {
         k: (cp_dict[k] if k == "Sevoflurano" and k in cp_dict else v)
@@ -1196,6 +1204,7 @@ def simular_multi_api(
     meta = MULTI_INTERACCIONES.get(interaccion)
     z_arr = np.full_like(t_arr, np.nan)
     isobolas_radar: Dict[str, Any] = {}
+    superficie_3d: Dict[str, Any] = {}
     peeg_nsri: Dict[str, Any] = {}
     meta_interaccion: Dict[str, Any] = {}
 
@@ -1222,7 +1231,9 @@ def simular_multi_api(
             cz_arr = pd_dict[ff] if ff is not None else 0.0
             z_arr = evaluar_interaccion_multi(interaccion, pd_dict[fx], pd_dict[fy], edad=edad, cz_fondo=cz_arr)
 
+            max_x_obs = float(np.nanmax(pd_dict[fx])) if len(pd_dict[fx]) > 0 else 0.0
             max_y_obs = float(np.nanmax(pd_dict[fy])) if len(pd_dict[fy]) > 0 else 0.0
+            x_max = max(float(meta["xlim"]), max_x_obs * 1.15)
             y_max = max(float(meta["ylim"]), max_y_obs * 1.15)
             y_grid = np.linspace(0.0, y_max, 80)
             cf_pt_raw = float(np.interp(t_eval_min, t_arr, pd_dict[ff])) if ff is not None else 0.0
@@ -1245,7 +1256,7 @@ def simular_multi_api(
                 "ylabel": _etiqueta_eje_multi(fy),
                 "nota": nota_corte,
                 "cf_fondo_en_t": round(cf_pt, 3),
-                "xlim": float(meta["xlim"]),
+                "xlim": float(x_max),
                 "ylim": float(y_max),
                 "y_grid": clean_arr(y_grid),
                 "x_hi": clean_arr(x_hi),
@@ -1253,6 +1264,72 @@ def simular_multi_api(
                 "lbl_hi": meta["lbl_hi"],
                 "lbl_lo": meta["lbl_lo"],
             }
+
+            # --- SUPERFICIE 3D (PARES) O ISOPLANOS 3D (TRIPLES) ---
+            if ff is None:
+                res_3d = 26
+                x_lin = np.linspace(0.0, x_max, res_3d)
+                y_lin = np.linspace(0.0, y_max, res_3d)
+                X_g, Y_g = np.meshgrid(x_lin, y_lin)
+                Z_g = evaluar_interaccion_multi(interaccion, X_g, Y_g, edad=edad, cz_fondo=0.0)
+
+                x_hi_3d = np.where((x_hi >= 0.0) & (x_hi <= x_max), x_hi, np.nan)
+                x_lo_3d = np.where((x_lo >= 0.0) & (x_lo <= x_max), x_lo, np.nan)
+
+                superficie_3d = {
+                    "es_triple": False,
+                    "eje_x": fx,
+                    "eje_y": fy,
+                    "eje_z": None,
+                    "xlabel": _etiqueta_eje_multi(fx),
+                    "ylabel": _etiqueta_eje_multi(fy),
+                    "zlabel": meta["z_lbl"],
+                    "xlim": round(float(x_max), 3),
+                    "ylim": round(float(y_max), 3),
+                    "zlim": [float(meta["z_lim"][0]), float(meta["z_lim"][1])],
+                    "cmap": meta.get("cmap", "viridis"),
+                    "iso_hi": float(meta["iso_hi"]),
+                    "iso_lo": float(meta["iso_lo"]),
+                    "lbl_hi": meta["lbl_hi"],
+                    "lbl_lo": meta["lbl_lo"],
+                    "x_mesh": _clean_2d(np.round(X_g, 3)),
+                    "y_mesh": _clean_2d(np.round(Y_g, 3)),
+                    "z_mesh": _clean_2d(np.round(Z_g, 2)),
+                    "iso_y": clean_arr(np.round(y_grid, 3)),
+                    "iso_x_hi": clean_arr(np.round(x_hi_3d, 3)),
+                    "iso_x_lo": clean_arr(np.round(x_lo_3d, 3)),
+                }
+            else:
+                max_f_obs = float(np.nanmax(pd_dict[ff])) if len(pd_dict[ff]) > 0 else 0.0
+                z_max_3d = max(float(meta.get("flim") or 5.0), max_f_obs * 1.15)
+                res_tri = 18 if "Wang 2026" in interaccion else 24
+                x_lin = np.linspace(0.0, x_max, res_tri)
+                y_lin = np.linspace(0.0, y_max, res_tri)
+                X_g, Y_g = np.meshgrid(x_lin, y_lin)
+                z_hi_m, z_lo_m = calcular_isoplanos_3d_triple(interaccion, X_g, Y_g, z_lim=z_max_3d)
+
+                superficie_3d = {
+                    "es_triple": True,
+                    "eje_x": fx,
+                    "eje_y": fy,
+                    "eje_z": ff,
+                    "xlabel": _etiqueta_eje_multi(fx),
+                    "ylabel": _etiqueta_eje_multi(fy),
+                    "zlabel": _etiqueta_eje_multi(ff),
+                    "z_efecto_lbl": meta["z_lbl"],
+                    "xlim": round(float(x_max), 3),
+                    "ylim": round(float(y_max), 3),
+                    "zlim": [0.0, round(float(z_max_3d), 3)],
+                    "cmap": meta.get("cmap", "viridis"),
+                    "iso_hi": float(meta["iso_hi"]),
+                    "iso_lo": float(meta["iso_lo"]),
+                    "lbl_hi": meta["lbl_hi"],
+                    "lbl_lo": meta["lbl_lo"],
+                    "x_mesh": _clean_2d(np.round(X_g, 3)),
+                    "y_mesh": _clean_2d(np.round(Y_g, 3)),
+                    "z_hi_mesh": _clean_2d(np.round(z_hi_m, 3)),
+                    "z_lo_mesh": _clean_2d(np.round(z_lo_m, 3)),
+                }
 
     meta_peeg = meta if meta is not None else {"farmacos": tuple(pd_dict.keys())}
     curvas_p = _estimar_peeg_paralelo_multi(pd_dict, ke0_dict, meta_peeg)
@@ -1276,5 +1353,6 @@ def simular_multi_api(
         "meta_interaccion": meta_interaccion,
         "z_tiempo": clean_arr(np.round(z_arr, 2)),
         "isobolas_radar": isobolas_radar,
+        "superficie_3d": superficie_3d,
         "peeg_nsri": peeg_nsri,
     }
