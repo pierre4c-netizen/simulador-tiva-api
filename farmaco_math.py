@@ -430,12 +430,6 @@ class FarmacoMatematica:
         return 100.0 / (((etsev / 2.37) + (ce_remi / 38.02) + 0.52 * (etsev / 2.37) * (ce_remi / 38.02))**1.12 + 1.0)
 
     @staticmethod
-    def estimar_bis_heyse(etsev: float, ce_remi: float) -> float:
-        e0, c50_sevo, c50_remi, gamma = 89.5, 1.99, 27.3, 1.88
-        u = (etsev / c50_sevo) + (ce_remi / c50_remi)
-        return e0 - e0 * ((u**gamma) / (1.0 + u**gamma))
-
-    @staticmethod
     def estimar_heyse_completo(etsev: Union[float, np.ndarray], ce_remi: Union[float, np.ndarray]) -> dict:
         def calc_efecto(ce_s, ce_r, e0, c50_s, c50_r, gamma):
             ce_s_safe = np.clip(ce_s, 0.0, None) if isinstance(ce_s, np.ndarray) else max(0.0, ce_s)
