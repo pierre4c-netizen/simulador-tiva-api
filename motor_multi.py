@@ -606,12 +606,25 @@ def _greco_params_multi(nombre_inter: str):
 
 
 def _jonkman_remi_iso_ket_vec(ce_remi_arr: np.ndarray, target_prob: float) -> np.ndarray:
-    """Wrapper vectorizado seguro para Jonkman 2018 (Ce Ketamina en función de Ce Remifentanilo)."""
-    FM = FarmacoMatematica
-    r_arr = np.asarray(ce_remi_arr, dtype=float)
-    r_eval = np.linspace(0.0, max(10.0, float(np.nanmax(r_arr)) if len(r_arr) else 10.0), 65)
-    k_eval = np.array([float(FM.jonkman_remi_principal_iso_ket(float(rv), target_prob)) for rv in r_eval], dtype=float)
-    return np.interp(r_arr, r_eval, k_eval, left=np.nan, right=np.nan)
+    """Inversión analítica exacta y vectorizada para Jonkman 2018 (Ce Ketamina en función de Ce Remifentanilo)."""
+    c_r = np.maximum(0.0, np.asarray(ce_remi_arr, dtype=float))
+    res = np.full_like(c_r, np.nan, dtype=float)
+    y1 = 1.0 / (1.0 + (c_r / 1.24) ** 8.44)
+    y2_0 = 1.0 / (1.0 + (c_r / 0.46) ** 4.37)
+    p0 = 0.61 * y1 + 0.39 * y2_0
+
+    ya_cumple = (p0 >= target_prob)
+    res[ya_cumple] = 0.0
+
+    y2_req = (target_prob - 0.61 * y1) / 0.39
+    valid = (~ya_cumple) & (c_r > 0.0) & (y2_req > 1e-6) & (y2_req < 1.0 - 1e-6)
+    if np.any(valid):
+        term = ((1.0 - y2_req[valid]) / y2_req[valid]) ** (1.0 / 4.37)
+        c50_2_req = c_r[valid] / term
+        c_k = 254.0 * ((c50_2_req / 0.46) - 1.0)
+        c_k[(c_k < 0.0) | (c_k > 2500.0)] = np.nan
+        res[valid] = c_k
+    return res
 
 
 def _wang_prop_sevo_iso_cprop(c_sevo: np.ndarray, target_prob: float) -> np.ndarray:
