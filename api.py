@@ -1,7 +1,7 @@
 # =====================================================================
 # api.py — FastAPI Backend Unificado de TIVA Flow (Render / GitHub)
 # 100% retrocompatible con TIVA Flow Flutter (Google Play Store) en /simular
-# + Soporte completo 5 fármacos (incl. Propofol y Sevoflurano PBPK),
+# + Soporte completo 7 fármacos (incl. Sevoflurano, Isoflurano y Desflurano PBPK),
 #   /catalogo, /simular-multi (67 interacciones + pEEG/NSRI) y /laboratorio
 # =====================================================================
 from fastapi import FastAPI, HTTPException
@@ -15,7 +15,10 @@ from catalogos import (
     CATALOGO_FARMACOS,
     RANGOS_CLINICOS,
     PD_CONFIG,
+    INHAL_PBPK_CONSTANTES,
     SEVO_PBPK_CONSTANTES,
+    es_inhalatorio,
+    calcular_mac_inhalatorio_mapleson,
     calcular_mac_sevo_mapleson,
 )
 from farmaco_math import FarmacoMatematica, get_pk_params, clean_arr
@@ -32,6 +35,31 @@ from motor_lab import evaluar_escenario, _salidas_pk_para_farmaco, _entradas_par
 
 def _to_dict(obj) -> Dict[str, Any]:
     return obj.model_dump() if hasattr(obj, "model_dump") else obj.dict()
+
+
+_ALIAS_MODELO_CANONICO = {
+    "SEF (Scott 1987 / Edad)": "SEF (Scott 1987)",
+    "SEF (Minto 1997 / Edad)": "SEF (Minto 1997)",
+    "Probabilidad LOC (Schnider 1999 / Edad)": "Probabilidad LOC ajustada por Edad (Schnider 1999)",
+    "EEG Bifásico CUP (Schnider 1999 / Edad)": "EEG Bifásico CUP ajustado por Edad (Schnider 1999)",
+    "BIS (Eleveld 2018 / Edad)": "BIS (Eleveld 2018)",
+    "BIS con delay (Eleveld 2018 / Edad)": "BIS con delay (Eleveld 2018)",
+    "LOC (Smith 1994 / Edad)": "LOC (Smith 1994)",
+    "Propofol LOC (Smith 1994 / Edad)": "Propofol LOC (Smith 1994)",
+    "Fentanilo LOC (Smith 1994 / Edad)": "Fentanilo LOC (Smith 1994)",
+    "Propofol + Fentanilo — LOC (Smith 1994 / Edad)": "Propofol + Fentanilo — LOC (Smith 1994)",
+    "BIS (Kreuer 2009)": "BIS (Kreuer 2009 / Edad)",
+    "Narcotrend (Kreuer 2009)": "Narcotrend (Kreuer 2009 / Edad)",
+}
+
+
+def _normalizar_nombre_modelo(nombre: Optional[str]) -> Optional[str]:
+    if not isinstance(nombre, str):
+        return nombre
+    if nombre.startswith("PD: "):
+        base = nombre[4:]
+        return "PD: " + _ALIAS_MODELO_CANONICO.get(base, base)
+    return _ALIAS_MODELO_CANONICO.get(nombre, nombre)
 
 
 def _normalizar_modelo_pk(modelo_pk: str) -> str:
@@ -51,7 +79,7 @@ def _clean_nd(obj, decimals: int = 4):
     return [_clean_nd(sub, decimals) for sub in arr]
 
 
-app = FastAPI(title="TIVA Flow API Motor Matemático", version="2.0.0")
+app = FastAPI(title="TIVA Flow API Motor Matemático", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -142,7 +170,7 @@ class PeticionLaboratorio(BaseModel):
 # =====================================================================
 @app.get("/")
 def health():
-    return {"status": "ok", "service": "TIVA Flow API", "version": "2.0.0"}
+    return {"status": "ok", "service": "TIVA Flow API", "version": "2.1.0"}
 
 
 @app.get("/catalogo")
@@ -179,26 +207,33 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
     proyeccion_stop = None
     sol_16 = None
 
-    # --- A. SIMULACIÓN PK (IV vs Sevoflurano Estándar/PBPK) ---
-    if farmaco == "Sevoflurano":
-        mac_edad = calcular_mac_sevo_mapleson(datos.edad_anos)
+    iso_2d_norm = _normalizar_nombre_modelo(datos.isobolograma_2d) or "Ninguno"
+    modelo_3d_norm = _normalizar_nombre_modelo(datos.modelo_3d) or "Ninguna"
+
+    # --- A. SIMULACIÓN PK (IV vs Inhalatorios Estándar/PBPK: Sevo, Iso, Des) ---
+    if es_inhalatorio(farmaco):
+        c_inh = INHAL_PBPK_CONSTANTES.get(farmaco, SEVO_PBPK_CONSTANTES)
+        dial_max = float(c_inh["dial_max_pct"])
+        mac_edad = calcular_mac_inhalatorio_mapleson(datos.edad_anos, farmaco)
         es_pbpk = "PBPK" in str(modelo_pk_norm or "")
-        defs = SEVO_PBPK_CONSTANTES["defaults_evento"]
+        defs = c_inh["defaults_evento"]
 
         if es_pbpk:
             tramos_pbpk = []
             last_fr, last_tv = defs["fr"], defs["tv"]
             for ev in datos.eventos:
                 if ev.ini_min < ev.fin_min:
-                    dial_v = ev.dial_pct if ev.dial_pct is not None else ev.tasa_ug_min
+                    dial_raw = ev.dial_pct if ev.dial_pct is not None else ev.tasa_ug_min
+                    dial_v = max(0.0, min(dial_max, float(dial_raw)))
                     fgf_v = ev.fgf_lmin if ev.fgf_lmin is not None else defs["fgf"]
                     fr_v = ev.fr_rpm if ev.fr_rpm is not None else defs["fr"]
                     tv_v = ev.vt_ml if ev.vt_ml is not None else defs["tv"]
-                    tramos_pbpk.append((float(ev.ini_min), float(ev.fin_min), float(dial_v), float(fgf_v), float(fr_v), float(tv_v)))
+                    tramos_pbpk.append((float(ev.ini_min), float(ev.fin_min), dial_v, float(fgf_v), float(fr_v), float(tv_v)))
                     last_fr, last_tv = float(fr_v), float(tv_v)
 
             insev_arr, Cp, Ce, mac_arr, sol_16, pbpk_info = simular_sevoflurano_pbpk_1f(
-                t_sim, tramos_pbpk, datos.peso_kg, datos.altura_cm, datos.sexo, datos.edad_anos
+                t_sim, tramos_pbpk, datos.peso_kg, datos.altura_cm, datos.sexo, datos.edad_anos,
+                farmaco=farmaco,
             )
             if datos.t_stop_min is not None:
                 proyeccion_stop = proyectar_stop_sevo_pbpk(
@@ -206,11 +241,12 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
                     datos.peso_kg, datos.altura_cm, datos.sexo, datos.edad_anos,
                     dial_stop=datos.stop_dial_pct, fgf_stop=datos.stop_fgf_lmin,
                     fr_actual=last_fr, tv_actual=last_tv,
+                    farmaco=farmaco,
                 )
         else:
             ke0_s = resolver_ke0_sevo(datos.ke0_tpeak)
             tramos_s = [
-                (float(ev.ini_min), float(ev.fin_min), float(ev.dial_pct if ev.dial_pct is not None else ev.tasa_ug_min))
+                (float(ev.ini_min), float(ev.fin_min), max(0.0, float(ev.dial_pct if ev.dial_pct is not None else ev.tasa_ug_min)))
                 for ev in datos.eventos if ev.ini_min < ev.fin_min
             ]
             Cp, Ce = simular_sevoflurano_1f(t_sim, tramos_s, ke0_s)
@@ -293,7 +329,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
 
     for nm in modelos_pd_puros:
         arr = evaluar_modelo_pd(nm, farmaco, Ce, Cp, datos.edad_anos)
-        if nm == "BIS con delay (Eleveld 2018)":
+        if nm in ("BIS con delay (Eleveld 2018)", "BIS con delay (Eleveld 2018 / Edad)"):
             delay_min = float(FM.eleveld_2018_bis_delay_min(datos.edad_anos))
             arr = np.interp(t_sim - delay_min, t_sim, arr, left=93.0)
         arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
@@ -301,21 +337,31 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
 
     # Alias legacy exactos consumidos por la versión actual de Flutter en Google Play Store
     if farmaco == "Fentanilo":
-        pd_arrays["Frecuencia Borde Espectral (Scott 1985)"] = pd_arrays["SEF (Scott 1985)"]
-        pd_arrays["Frecuencia Borde Espectral (Scott 1987)"] = pd_arrays["SEF (Scott 1987)"]
-        pd_arrays["Frecuencia Borde Espectral (Scott 1991)"] = pd_arrays["SEF (Scott 1991)"]
-        pd_arrays["Probabilidad EVA < 5 al aplicar 20N (Bae 2020)"] = pd_arrays["Probabilidad de VAS < 5 al aplicar 20 N (Bae 2020)"]
-        pd_arrays["Indice Ventilacion Minuto (Balanza 2022)"] = pd_arrays["IVM (Balanza 2022)"]
-        pd_arrays["Ventilacion Minuto (Mildh 2001)"] = pd_arrays["VM (Mildh 2001)"]
-        pd_arrays["Frecuencia Respiratoria (Mildh 2001)"] = pd_arrays["FR (Mildh 2001)"]
+        _alias_f = (
+            ("Frecuencia Borde Espectral (Scott 1985)", "SEF (Scott 1985)"),
+            ("Frecuencia Borde Espectral (Scott 1987)", "SEF (Scott 1987)"),
+            ("Frecuencia Borde Espectral (Scott 1991)", "SEF (Scott 1991)"),
+            ("Probabilidad EVA < 5 al aplicar 20N (Bae 2020)", "Probabilidad de VAS < 5 al aplicar 20 N (Bae 2020)"),
+            ("Indice Ventilacion Minuto (Balanza 2022)", "IVM (Balanza 2022)"),
+            ("Ventilacion Minuto (Mildh 2001)", "VM (Mildh 2001)"),
+            ("Frecuencia Respiratoria (Mildh 2001)", "FR (Mildh 2001)"),
+        )
+        for _dst, _src in _alias_f:
+            if _src in pd_arrays:
+                pd_arrays[_dst] = pd_arrays[_src]
         pd_arrays["BIS (Jeleazcov 2008)"] = np.round(FM.jeleazcov_2008_bis(0.0, 0.0, Ce), 2).tolist()
         pd_arrays["BIS (Wiczling 2016)"] = np.round(FM.wiczling_2016_bis(0.0, Ce), 2).tolist()
         pd_arrays["BIS (Bienert 2020)"] = np.round(FM.bienert_2020_bis(0.0, Ce), 2).tolist()
     elif farmaco == "Remifentanilo":
-        pd_arrays["Frecuencia Borde Espectral (Minto 1997)"] = pd_arrays["SEF (Minto 1997)"]
-        pd_arrays["Frecuencia Borde Espectral (Egan 1996)"] = pd_arrays["SEF (Egan 1996)"]
-        pd_arrays["Frecuencia Borde Espectral (Eleveld 2017)"] = pd_arrays["SEF (Eleveld 2017)"]
-        pd_arrays["Factor Tolerancia al Estimulo Mecanico (Abad 2022)"] = pd_arrays["Factor de Tolerancia al Estimulo Mecanico (Abad 2022)"]
+        _alias_r = (
+            ("Frecuencia Borde Espectral (Minto 1997)", "SEF (Minto 1997)"),
+            ("Frecuencia Borde Espectral (Egan 1996)", "SEF (Egan 1996)"),
+            ("Frecuencia Borde Espectral (Eleveld 2017)", "SEF (Eleveld 2017)"),
+            ("Factor Tolerancia al Estimulo Mecanico (Abad 2022)", "Factor de Tolerancia al Estimulo Mecanico (Abad 2022)"),
+        )
+        for _dst, _src in _alias_r:
+            if _src in pd_arrays:
+                pd_arrays[_dst] = pd_arrays[_src]
         pd_arrays["BIS (Jeleazcov 2008)"] = np.round(FM.jeleazcov_2008_bis(0.0, Ce, 0.0), 2).tolist()
 
     # --- D. ISÓBOLAS CLÁSICAS 2D (TODOS LOS 5 FÁRMACOS VIA IsobolasDispatcher) ---
@@ -330,8 +376,9 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
             np.linspace(0.0, corte_bajo, 100),
             np.linspace(corte_bajo, max_y, 60)
         ]), 4))
-    elif farmaco == "Sevoflurano":
-        ce_y_clasico = np.linspace(0.0, max(base_max, 6.0), 100)
+    elif es_inhalatorio(farmaco):
+        min_y_gas = 12.0 if farmaco == "Desflurano" else 6.0
+        ce_y_clasico = np.linspace(0.0, max(base_max, min_y_gas), 100)
     else:
         ce_y_clasico = np.linspace(0.0, max(base_max, 15.0), 100)
 
@@ -348,24 +395,24 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
             isobolas_clasicas[iso_nom] = {"ce_50": clean_arr(r_cls["x50"]), "ce_95": clean_arr(r_cls["x95"])}
 
     # --- E. MODO DINÁMICO 2D (CON pEEG Y NSRI PROYECTADO) ---
-    # Opción A: Sevoflurano usa etSEV% (Cp) en isobologramas y proyecciones pEEG/NSRI
-    conc_iso = Cp if farmaco == "Sevoflurano" else Ce
+    # Opción A: inhalatorios usan etGAS% (Cp) en isobologramas y proyecciones pEEG/NSRI
+    conc_iso = Cp if es_inhalatorio(farmaco) else Ce
 
     grafico_dinamico_iso: Dict[str, Any] = {"activo": False}
-    if datos.isobolograma_2d not in ("Ninguno", "Ninguna") and datos.isobolograma_2d in iso_res_cache and datos.tipo_grafico_iso != "Clásico":
+    if iso_2d_norm not in ("Ninguno", "Ninguna") and iso_2d_norm in iso_res_cache and datos.tipo_grafico_iso != "Clásico":
         r_dyn = IsobolasDispatcher.calcular_2d(
-            datos.isobolograma_2d,
+            iso_2d_norm,
             conc_iso,
             float(conc_iso[-1]) if len(conc_iso) > 0 else 0.0,
             datos.edad_anos,
             farmaco,
         )
-        req50_arr = r_dyn["x95"] if "Jonkman" in datos.isobolograma_2d else r_dyn["x50"]
-        req95_arr = r_dyn["x50"] if "Jonkman" in datos.isobolograma_2d else r_dyn["x95"]
+        req50_arr = r_dyn["x95"] if "Jonkman" in iso_2d_norm else r_dyn["x50"]
+        req95_arr = r_dyn["x50"] if "Jonkman" in iso_2d_norm else r_dyn["x95"]
         base_50 = float(r_dyn["base_50"]) if r_dyn.get("base_50") is not None else np.nan
         base_95 = float(r_dyn["base_95"]) if r_dyn.get("base_95") is not None else np.nan
         unit = r_dyn["unit"]
-        nombre_droga = datos.isobolograma_2d.split(" ")[0]
+        nombre_droga = iso_2d_norm.split(" ")[0]
         etiqueta_droga = "etSEV" if nombre_droga == "Sevoflurano" else nombre_droga
         curvas = []
 
@@ -375,10 +422,10 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
 
             tipo_iso = datos.tipo_grafico_iso
             if any(kw in tipo_iso for kw in ("BIS", "PSI", "SE ", "RE ", "NSRI")):
-                is_prop = "Propofol" in datos.isobolograma_2d
-                is_sevo = "Sevoflurano" in datos.isobolograma_2d
-                is_fent = "Fentanilo" in datos.isobolograma_2d
-                is_remi = "Remifentanilo" in datos.isobolograma_2d
+                is_prop = "Propofol" in iso_2d_norm
+                is_sevo = "Sevoflurano" in iso_2d_norm
+                is_fent = "Fentanilo" in iso_2d_norm
+                is_remi = "Remifentanilo" in iso_2d_norm
                 bis50_arr, bis95_arr, lbl_eeg = None, None, "BIS"
 
                 if "NSRI" in tipo_iso:
@@ -475,7 +522,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
 
         grafico_dinamico_iso = {
             "activo": True,
-            "titulo_grafico": f"{datos.tipo_grafico_iso} - {datos.isobolograma_2d}",
+            "titulo_grafico": f"{datos.tipo_grafico_iso} - {iso_2d_norm}",
             "etiqueta_y": f"{etiqueta_droga} ({unit})" if "Requerimiento" in datos.tipo_grafico_iso else "Porcentaje (%)",
             "etiqueta_y2": ("NSRI Proyectado" if "NSRI" in datos.tipo_grafico_iso else "EEG Proyectado") if "Requerimiento" in datos.tipo_grafico_iso else None,
             "limite_y": 105.0 if "Requerimiento" not in datos.tipo_grafico_iso else None,
@@ -484,11 +531,11 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
 
     # --- F. SUPERFICIE 3D UNIFICADA (5 FÁRMACOS) ---
     superficie_3d: Dict[str, Any] = {}
-    if datos.modelo_3d not in ("Ninguna", "Ninguno") and datos.modelo_3d in isobolas_clasicas:
+    if modelo_3d_norm not in ("Ninguna", "Ninguno") and modelo_3d_norm in isobolas_clasicas:
         superficie_3d = calcular_superficie_3d_1f(
-            farmaco, datos.modelo_3d, datos.edad_anos, base_max,
-            isobolas_clasicas[datos.modelo_3d]["ce_50"],
-            isobolas_clasicas[datos.modelo_3d]["ce_95"],
+            farmaco, modelo_3d_norm, datos.edad_anos, base_max,
+            isobolas_clasicas[modelo_3d_norm]["ce_50"],
+            isobolas_clasicas[modelo_3d_norm]["ce_95"],
             ce_y_clasico, res=25,
         )
 
@@ -537,7 +584,7 @@ def calcular_simulacion_multi(datos: PeticionSimulacionMulti) -> Dict[str, Any]:
         sexo=datos.sexo,
         edad=datos.edad_anos,
         farmacos_config=cfg_dict,
-        interaccion=datos.interaccion,
+        interaccion=_normalizar_nombre_modelo(datos.interaccion) or "Ninguno",
         minutos_simulacion=datos.minutos_simulacion,
         t_eval_min=datos.t_eval_min,
     )
@@ -552,15 +599,25 @@ def calcular_laboratorio(datos: PeticionLaboratorio) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Fármaco no soportado: {datos.farmaco}")
 
     modelo_pk_norm = _normalizar_modelo_pk(datos.modelo_pk)
-    c50_default = 1.8 if datos.farmaco == "Sevoflurano" else (1.68 if datos.farmaco == "Propofol" else 1.0)
+    _c50_defaults = {
+        "Sevoflurano": 1.8,
+        "Isoflurano": 1.17,
+        "Desflurano": 6.6,
+        "Propofol": 1.68,
+    }
+    c50_default = _c50_defaults.get(datos.farmaco, 1.0)
+    pd_model_norm = _normalizar_nombre_modelo(datos.pd_model)
+    iso_model_norm = _normalizar_nombre_modelo(datos.iso_model)
+    salidas_map = [(s_orig, _normalizar_nombre_modelo(s_orig) or s_orig) for s_orig in datos.salidas]
+    salidas_norm = [s_n for _, s_n in salidas_map]
     item = {
         "label": modelo_pk_norm,
         "tag": "",
         "farmaco": datos.farmaco,
         "modelo_pk": modelo_pk_norm,
         "ke0_str": datos.ke0_str,
-        "pd_model": datos.pd_model,
-        "iso_model": datos.iso_model,
+        "pd_model": pd_model_norm,
+        "iso_model": iso_model_norm,
         "c50": datos.c50 if datos.c50 is not None else c50_default,
         "eventos": datos.eventos,
         "dilucion": datos.dilucion,
@@ -572,7 +629,7 @@ def calcular_laboratorio(datos: PeticionLaboratorio) -> Dict[str, Any]:
     }
     ejes_lista = [(e["nombre"], np.asarray(e["valores"], dtype=float)) for e in datos.ejes]
     res = evaluar_escenario(
-        item, ejes_lista, datos.salidas, datos.t_sim_default,
+        item, ejes_lista, salidas_norm, datos.t_sim_default,
         co_fijo=datos.co_fijo, eeg_sel=datos.eeg_sel, umbral_ce=datos.umbral_ce,
         align_stop=datos.align_stop, norm_stop=datos.norm_stop,
     )
@@ -582,9 +639,9 @@ def calcular_laboratorio(datos: PeticionLaboratorio) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=res["_error"])
 
     out_json = {}
-    for k in datos.salidas:
-        if k in res:
-            out_json[k] = _clean_nd(res[k], decimals=4)
+    for k_orig, k_norm in salidas_map:
+        if k_norm in res:
+            out_json[k_orig] = _clean_nd(res[k_norm], decimals=4)
     return {
         "salidas": out_json,
         "unidad_iso": res.get("_unit", ""),
