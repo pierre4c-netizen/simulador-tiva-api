@@ -1,16 +1,27 @@
 # =====================================================================
-# sevo_pbpk.py — Motor Inhalatorio y PBPK 16 Compartimentos (Sevoflurano)
-# Lerou & Booij (BJA 2001), Mapleson (1996/1998), Olofsen (1999), Katoh (1993)
+# sevo_pbpk.py — Motor Inhalatorio y PBPK 16 Compartimentos (Sevo / Iso / Des)
+# Lerou & Booij (BJA 2001), Mapleson (1996/1998), Olofsen (1999), Rehberg (1999), Kreuer (2009), Katoh (1993)
 # =====================================================================
+import re
 import numpy as np
 from scipy.linalg import expm
 from typing import List, Tuple, Dict, Any, Optional
-from catalogos import SEVO_PBPK_CONSTANTES, calcular_mac_sevo_mapleson
+from catalogos import (
+    INHAL_PBPK_CONSTANTES,
+    SEVO_PBPK_CONSTANTES,
+    calcular_mac_inhalatorio_mapleson,
+    calcular_mac_sevo_mapleson,
+)
 
 
 def resolver_ke0_sevo(ke0_str) -> float:
-    """Devuelve ke0 (min⁻¹) para Sevoflurano: 0.0 (inmediato), 0.198 (Olofsen 1999 BIS) o 0.224 (Olofsen 1999 SEF)."""
+    """Devuelve ke0 (min⁻¹) para fármacos inhalatorios (Olofsen 1999, Rehberg 1999, Kreuer 2009) o 0.0 si es inmediato."""
     txt = str(ke0_str or '')
+    if not txt or 'Equilibrio inmediato' in txt or txt == 'Ninguno':
+        return 0.0
+    m = re.search(r'Ke0\s+([0-9]+(?:\.[0-9]+)?)', txt)
+    if m:
+        return float(m.group(1))
     if '0.198' in txt:
         return 0.198
     if '0.224' in txt:
@@ -68,12 +79,12 @@ def simular_sevoflurano_1f(t_array: np.ndarray, tramos, ke0: float):
 #  12: P_v_vísceras                         13: P_v_central
 #  14: P_v_magro                            15: P_v_grasa
 # =====================================================================
-def calcular_fisiologia_lerou_2001(peso_kg: float, altura_cm: float, sexo: str, edad: float):
+def calcular_fisiologia_lerou_2001(peso_kg: float, altura_cm: float, sexo: str, edad: float, farmaco: str = 'Sevoflurano'):
     """
     Calcula biometría y fisiología cardiorrespiratoria en normotermia (37 °C)
     según Lerou & Booij, Br J Anaesth 2001; 86(1):12-28 (Ecs. 22, 28, 43; Tablas 6-7).
     """
-    c = SEVO_PBPK_CONSTANTES
+    c = INHAL_PBPK_CONSTANTES.get(farmaco, SEVO_PBPK_CONSTANTES)
     fis = c['fisiologia']
     M = max(10.0, float(peso_kg))
     H_cm = max(70.0, float(altura_cm))
@@ -102,7 +113,7 @@ def calcular_fisiologia_lerou_2001(peso_kg: float, altura_cm: float, sexo: str, 
     vd_l = (fis['vd_ml_kg'] * M) / 1000.0
 
     # MAC ajustada por edad (Mapleson 1996)
-    mac_edad = calcular_mac_sevo_mapleson(A)
+    mac_edad = calcular_mac_inhalatorio_mapleson(A, farmaco)
 
     return {
         'M': M,
@@ -117,20 +128,21 @@ def calcular_fisiologia_lerou_2001(peso_kg: float, altura_cm: float, sexo: str, 
     }
 
 
-def extraer_tramos_sevo_pbpk(slots_eval):
+def extraer_tramos_sevo_pbpk(slots_eval, farmaco: str = 'Sevoflurano'):
     """
     Convierte las filas de eventos PBPK de 1 Fármaco en lista de tramos:
     (ini, fin, dial_pct, fgf_lmin, fr_rpm, tv_ml).
     Conserva incluso tramos con dial == 0 para simular lavado controlado.
     """
-    defs = SEVO_PBPK_CONSTANTES['defaults_evento']
+    c_inh = INHAL_PBPK_CONSTANTES.get(farmaco, SEVO_PBPK_CONSTANTES)
+    defs = c_inh['defaults_evento']
     tramos = []
     for s in slots_eval:
         ini = float(s['ini'].value)
         fin = float(s['fin'].value)
         if ini >= fin:
             continue
-        dial = max(0.0, min(SEVO_PBPK_CONSTANTES['dial_max_pct'], float(s['dosis'].value)))
+        dial = max(0.0, min(c_inh['dial_max_pct'], float(s['dosis'].value)))
         fgf = max(0.1, float(s['fgf'].value)) if 'fgf' in s and s['fgf'] is not None else defs['fgf']
         fr = max(4.0, float(s['fr'].value)) if 'fr' in s and s['fr'] is not None else defs['fr']
         tv = max(50.0, float(s['tv'].value)) if 'tv' in s and s['tv'] is not None else defs['tv']
@@ -138,12 +150,12 @@ def extraer_tramos_sevo_pbpk(slots_eval):
     return tramos
 
 
-def _construir_matriz_pbpk_sevo(fisiol: dict, dial_pct: float, fgf_lmin: float, fr_rpm: float, tv_ml: float):
+def _construir_matriz_pbpk_sevo(fisiol: dict, dial_pct: float, fgf_lmin: float, fr_rpm: float, tv_ml: float, farmaco: str = 'Sevoflurano'):
     """
     Construye matriz A (16x16) y vector de entrada b (16,) tales que dy/dt = A @ y + b
     para un tramo constante (dial, fgf, fr, tv) en min⁻¹.
     """
-    c = SEVO_PBPK_CONSTANTES
+    c = INHAL_PBPK_CONSTANTES.get(farmaco, SEVO_PBPK_CONSTANTES)
     circ = c['circuito']
     fis = c['fisiologia']
     tej = c['tejidos']
@@ -281,13 +293,15 @@ def _avanzar_pbpk_paso_exacto(y0: np.ndarray, A: np.ndarray, b: np.ndarray, dt: 
     return out
 
 
-def simular_sevoflurano_pbpk_1f(t_array: np.ndarray, tramos_pbpk, peso_kg: float, altura_cm: float, sexo: str, edad: float):
+def simular_sevoflurano_pbpk_1f(t_array: np.ndarray, tramos_pbpk, peso_kg: float, altura_cm: float, sexo: str, edad: float, farmaco: str = 'Sevoflurano'):
     """
-    Simula el modelo PBPK de Sevoflurano (Lerou 2001 + Mapleson 1998/1996) en 1 Fármaco.
-    Retorna: (insev_arr, etsev_arr, ce_cerebro_arr, mac_arr, sol_16, fisiol_info).
+    Simula el modelo PBPK (Lerou 2001; Sevoflurano con partición Mapleson 1998; MAC Mapleson 1996)
+    para Sevoflurano, Isoflurano o Desflurano en 1 Fármaco.
+    Retorna: (in_arr, et_arr, ce_cerebro_arr, mac_arr, sol_16, fisiol_info).
     """
+    c_inh = INHAL_PBPK_CONSTANTES.get(farmaco, SEVO_PBPK_CONSTANTES)
     n_pts = len(t_array)
-    fisiol = calcular_fisiologia_lerou_2001(peso_kg, altura_cm, sexo, edad)
+    fisiol = calcular_fisiologia_lerou_2001(peso_kg, altura_cm, sexo, edad, farmaco=farmaco)
     mac_edad = fisiol['mac_edad']
 
     if n_pts == 0 or len(tramos_pbpk) == 0:
@@ -296,7 +310,7 @@ def simular_sevoflurano_pbpk_1f(t_array: np.ndarray, tramos_pbpk, peso_kg: float
         return ceros, ceros.copy(), ceros.copy(), ceros.copy(), np.zeros((n_pts, 16), dtype=float), fisiol
 
     dt = float(t_array[1] - t_array[0]) if n_pts > 1 else 0.1
-    defs = SEVO_PBPK_CONSTANTES['defaults_evento']
+    defs = c_inh['defaults_evento']
 
     # Construir perfil por paso (dial, fgf, fr, tv); si hay varios tramos solapados gana el último en la tabla
     dial_step = np.zeros(n_pts - 1, dtype=float)
@@ -335,7 +349,7 @@ def simular_sevoflurano_pbpk_1f(t_array: np.ndarray, tramos_pbpk, peso_kg: float
         while (j < n_seg and dial_step[j] == d_i and fgf_step[j] == f_i
                and fr_step[j] == r_i and tv_step[j] == v_i):
             j += 1
-        A_mat, b_vec = _construir_matriz_pbpk_sevo(fisiol, d_i, f_i, r_i, v_i)
+        A_mat, b_vec = _construir_matriz_pbpk_sevo(fisiol, d_i, f_i, r_i, v_i, farmaco=farmaco)
         bloque = _avanzar_pbpk_paso_exacto(y_curr, A_mat, b_vec, dt, j - i)
         sol[i:j + 1] = bloque
         y_curr = bloque[-1]
@@ -347,11 +361,11 @@ def simular_sevoflurano_pbpk_1f(t_array: np.ndarray, tramos_pbpk, peso_kg: float
     ce_cerebro_arr = sol[:, 7]
     mac_arr = etsev_arr / max(0.05, mac_edad)
 
-    # Consumo total de sevoflurano líquido (mL): 1 mL líquido ≈ 0.184 L vapor a 22 °C (184 mL vapor/mL liq)
+    # Consumo total de anestésico líquido (mL) a 22 °C (1 atm)
     f_vap_step = dial_step / 100.0
     vf_ag_lmin = fgf_step * (f_vap_step / np.maximum(0.01, 1.0 - f_vap_step))
     vol_vapor_l = float(np.sum(vf_ag_lmin) * dt)
-    fisiol['consumo_ml_liq'] = vol_vapor_l / 0.184
+    fisiol['consumo_ml_liq'] = vol_vapor_l / float(c_inh.get('vapor_l_por_ml_liq', 0.184))
 
     return insev_arr, etsev_arr, ce_cerebro_arr, mac_arr, sol, fisiol
 
@@ -368,13 +382,15 @@ def proyectar_stop_sevo_pbpk(
     fgf_stop: float = 12.0,
     fr_actual: float = 12.0,
     tv_actual: float = 500.0,
+    farmaco: str = 'Sevoflurano',
 ) -> Dict[str, Any]:
-    """Proyecta tiempos de despertar cerebral (Katoh 1993 + Mapleson 1996) al cerrar el vaporizador."""
-    mac_edad = calcular_mac_sevo_mapleson(edad)
+    """Proyecta tiempos de despertar cerebral (0.34 y 0.18 MAC + Mapleson 1996) al cerrar el vaporizador."""
+    c_inh = INHAL_PBPK_CONSTANTES.get(farmaco, SEVO_PBPK_CONSTANTES)
+    mac_edad = calcular_mac_inhalatorio_mapleson(edad, farmaco)
     u50 = round(0.34 * mac_edad, 2)
     u95 = round(0.18 * mac_edad, 2)
 
-    dial_s = max(0.0, min(SEVO_PBPK_CONSTANTES['dial_max_pct'], float(dial_stop)))
+    dial_s = max(0.0, min(c_inh['dial_max_pct'], float(dial_stop)))
     fgf_s = max(0.2, float(fgf_stop))
     fr_s = max(4.0, float(fr_actual))
     tv_s = max(50.0, float(tv_actual))
@@ -397,13 +413,13 @@ def proyectar_stop_sevo_pbpk(
             "vt_ml": tv_s,
         }
 
-    fisiol = calcular_fisiologia_lerou_2001(peso, altura, sexo, edad)
+    fisiol = calcular_fisiologia_lerou_2001(peso, altura, sexo, edad, farmaco=farmaco)
     dt_fut = 0.2
     n_fut = int(round(720.0 / dt_fut)) + 1
     t_fut = np.linspace(0.0, 720.0, n_fut)
 
-    # Orden correcto de argumentos: (fisiol, dial_pct, fgf_lmin, fr_rpm, tv_ml)
-    A_s, b_s = _construir_matriz_pbpk_sevo(fisiol, dial_s, fgf_s, fr_s, tv_s)
+    # Orden correcto de argumentos: (fisiol, dial_pct, fgf_lmin, fr_rpm, tv_ml, farmaco)
+    A_s, b_s = _construir_matriz_pbpk_sevo(fisiol, dial_s, fgf_s, fr_s, tv_s, farmaco=farmaco)
     sol_fut = _avanzar_pbpk_paso_exacto(y_now, A_s, b_s, dt_fut, n_fut - 1)
     # Índices exactos: 7 = P_cerebro (CeSEV%), 3 = P_A (etSEV%)
     ce_fut = np.maximum(0.0, sol_fut[:, 7])
