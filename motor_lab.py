@@ -3,7 +3,8 @@
 # =====================================================================
 import numpy as np
 from catalogos import (
-    CATALOGO_FARMACOS, PD_CONFIG, SEVO_PBPK_CONSTANTES,
+    CATALOGO_FARMACOS, PD_CONFIG, INHAL_PBPK_CONSTANTES, SEVO_PBPK_CONSTANTES,
+    es_inhalatorio, sigla_inhalatorio, calcular_mac_inhalatorio_mapleson,
     calcular_mac_sevo_mapleson, ordenar_ke0_tpeak, ordenar_por_antiguedad_az, ordenar_az_antiguedad
 )
 from farmaco_math import FarmacoMatematica, get_pk_params, calcular_ke0_para_tpeak, clean_arr
@@ -28,12 +29,14 @@ ENTRADAS_OPTS = [
 
 
 def _entradas_pares_para_farmaco(farmaco):
-    if farmaco == 'Sevoflurano':
+    if es_inhalatorio(farmaco):
+        sg = sigla_inhalatorio(farmaco)
+        lbl_libre = 'etSEV libre (%)' if farmaco == 'Sevoflurano' else f'Ce{sg} libre (%)'
         pares = []
         for opt in ENTRADAS_OPTS:
             if opt in ('Tpeak objetivo (min)', 'Dilución (ug/ml)'):
                 continue
-            et = 'etSEV libre (%)' if opt == 'Ce fármaco libre' else opt
+            et = lbl_libre if opt == 'Ce fármaco libre' else opt
             pares.append((et, opt))
         return pares
     return [(opt, opt) for opt in ENTRADAS_OPTS]
@@ -46,7 +49,13 @@ SALIDAS_DECAIMIENTO = {
     'Caída < Umbral Ce post-STOP (min)',
     'Caída 50% CeSEV post-STOP (min)',
     'Caída 80% CeSEV post-STOP (min)',
-    'Caída < Umbral CeSEV post-STOP (min)'
+    'Caída < Umbral CeSEV post-STOP (min)',
+    'Caída 50% CeISO post-STOP (min)',
+    'Caída 80% CeISO post-STOP (min)',
+    'Caída < Umbral CeISO post-STOP (min)',
+    'Caída 50% CeDES post-STOP (min)',
+    'Caída 80% CeDES post-STOP (min)',
+    'Caída < Umbral CeDES post-STOP (min)'
 }
 SALIDA_PD_MARCADA = 'PD: Efecto del modelo marcado'
 
@@ -82,6 +91,12 @@ _DEMO_ESQUEMAS = {
     ],
     'Sevoflurano': [
         {'tipo': 'etSEV', 'dosis': 2.5, 'unidad': '%', 'fgf': 2.0, 'fr': 12.0, 'tv': 500.0, 'ini': 0.0, 'fin': 40.0}
+    ],
+    'Isoflurano': [
+        {'tipo': 'etISO', 'dosis': 1.5, 'unidad': '%', 'fgf': 2.0, 'fr': 12.0, 'tv': 500.0, 'ini': 0.0, 'fin': 40.0}
+    ],
+    'Desflurano': [
+        {'tipo': 'etDES', 'dosis': 6.0, 'unidad': '%', 'fgf': 2.0, 'fr': 12.0, 'tv': 500.0, 'ini': 0.0, 'fin': 40.0}
     ]
 }
 
@@ -89,7 +104,7 @@ _DEMO_ESQUEMAS = {
 # --- 1. CATÁLOGOS, FORMATEO DE KE0 Y EVALUADORES VECTORIZADOS ---
 def _unidad_conc(farmaco):
     if farmaco == 'Propofol': return 'ug/ml'
-    if farmaco == 'Sevoflurano': return '%'
+    if es_inhalatorio(farmaco): return '%'
     return 'ng/ml'
 
 
@@ -98,38 +113,43 @@ def _umbral_default(farmaco):
     if farmaco == 'Ketamina':      return 500.0
     if farmaco == 'Propofol':      return 1.68
     if farmaco == 'Sevoflurano':   return 0.6
+    if farmaco == 'Isoflurano':    return 0.4
+    if farmaco == 'Desflurano':    return 2.2
     return 1.0
 
 
 def _nombre_salida_umbral(farmaco):
-    if farmaco == 'Sevoflurano':
-        return 'Tiempo (min) > Umbral CeSEV (%)'
+    if es_inhalatorio(farmaco):
+        return f'Tiempo (min) > Umbral Ce{sigla_inhalatorio(farmaco)} (%)'
     return f"Tiempo (min) > Umbral de Ce ({_unidad_conc(farmaco)})"
 
 
 def _es_salida_umbral(nom):
     return isinstance(nom, str) and (
         nom.startswith('Tiempo (min) > Umbral de Ce')
-        or nom.startswith('Tiempo (min) > Umbral CeSEV')
+        or nom.startswith('Tiempo (min) > Umbral Ce')
     )
 
 
 def _usa_umbral_ce(nom):
-    return _es_salida_umbral(nom) or (nom in ('Caída < Umbral Ce post-STOP (min)', 'Caída < Umbral CeSEV post-STOP (min)'))
+    return _es_salida_umbral(nom) or (
+        isinstance(nom, str) and nom.startswith('Caída < Umbral Ce') and nom.endswith('post-STOP (min)')
+    )
 
 
 def _salidas_pk_para_farmaco(farmaco):
-    if farmaco == 'Sevoflurano':
+    if es_inhalatorio(farmaco):
+        sg = sigla_inhalatorio(farmaco)
         return [
             'Ke0 (1/min)', 'GC (L/min)', 'CRF (L)',
-            'CeSEV%', 'etSEV%', 'MAC (Mapleson 1996)', 'inSEV (%)',
-            'etSEV% − CeSEV%', 'dCeSEV/dt (%/min)',
-            'Histéresis etSEV–CeSEV (min)', 'Tiempo hasta pico CeSEV (min)', 'CeSEV final (%)',
-            _nombre_salida_umbral('Sevoflurano'),
-            'Caída 50% CeSEV post-STOP (min)',
-            'Caída 80% CeSEV post-STOP (min)',
-            'Caída < Umbral CeSEV post-STOP (min)',
-            'Potencia CeSEV / C50'
+            f'Ce{sg}%', f'et{sg}%', 'MAC (Mapleson 1996)', f'in{sg} (%)',
+            f'et{sg}% − Ce{sg}%', f'dCe{sg}/dt (%/min)',
+            f'Histéresis et{sg}–Ce{sg} (min)', f'Tiempo hasta pico Ce{sg} (min)', f'Ce{sg} final (%)',
+            _nombre_salida_umbral(farmaco),
+            f'Caída 50% Ce{sg} post-STOP (min)',
+            f'Caída 80% Ce{sg} post-STOP (min)',
+            f'Caída < Umbral Ce{sg} post-STOP (min)',
+            f'Potencia Ce{sg} / C50'
         ]
     u = _unidad_conc(farmaco)
     return [
@@ -145,49 +165,77 @@ def _salidas_pk_para_farmaco(farmaco):
 
 
 def _migrar_salida_por_unidad(nom, farmaco):
-    """Mantiene seleccionada la misma salida PK al cambiar entre fármacos IV y Sevoflurano."""
+    """Mantiene seleccionada la misma salida PK al cambiar entre fármacos IV e inhalatorios."""
     if not isinstance(nom, str):
         return nom
     u = _unidad_conc(farmaco)
     if _es_salida_umbral(nom):
         return _nombre_salida_umbral(farmaco)
-    if farmaco == 'Sevoflurano':
-        if nom.startswith('Ce ('): return 'CeSEV%'
-        if nom.startswith('Cp ('): return 'etSEV%'
-        if nom.startswith('Cp − Ce ('): return 'etSEV% − CeSEV%'
-        if nom.startswith('dCe/dt ('): return 'dCeSEV/dt (%/min)'
-        if nom.startswith('Ce final ('): return 'CeSEV final (%)'
-        mapa_sevo = {
-            'Histéresis (min)': 'Histéresis etSEV–CeSEV (min)',
-            'Tiempo hasta pico Ce (min)': 'Tiempo hasta pico CeSEV (min)',
-            'Caída 50% Ce post-STOP (min)': 'Caída 50% CeSEV post-STOP (min)',
-            'Caída 80% Ce post-STOP (min)': 'Caída 80% CeSEV post-STOP (min)',
-            'Caída < Umbral Ce post-STOP (min)': 'Caída < Umbral CeSEV post-STOP (min)',
-            'Potencia Ce / C50': 'Potencia CeSEV / C50',
+    nom_base = nom
+    for _sg in ('SEV', 'ISO', 'DES'):
+        mapa_norm = {
+            f'Ce{_sg}%': '__CE__',
+            f'et{_sg}%': '__CP__',
+            f'in{_sg} (%)': '__IN__',
+            f'et{_sg}% − Ce{_sg}%': '__DIFF__',
+            f'dCe{_sg}/dt (%/min)': '__DCE__',
+            f'Ce{_sg} final (%)': '__CEFIN__',
+            f'Histéresis et{_sg}–Ce{_sg} (min)': '__HIST__',
+            f'Tiempo hasta pico Ce{_sg} (min)': '__TPICO__',
+            f'Caída 50% Ce{_sg} post-STOP (min)': '__C50__',
+            f'Caída 80% Ce{_sg} post-STOP (min)': '__C80__',
+            f'Caída < Umbral Ce{_sg} post-STOP (min)': '__CUMB__',
+            f'Potencia Ce{_sg} / C50': '__POT__',
         }
-        return mapa_sevo.get(nom, nom)
-    else:
-        mapa_iv = {
-            'CeSEV%': f'Ce ({u})',
-            'etSEV%': f'Cp ({u})',
-            'etSEV% − CeSEV%': f'Cp − Ce ({u})',
-            'dCeSEV/dt (%/min)': f'dCe/dt ({u}/min)',
-            'CeSEV final (%)': f'Ce final ({u})',
-            'Histéresis etSEV–CeSEV (min)': 'Histéresis (min)',
-            'Tiempo hasta pico CeSEV (min)': 'Tiempo hasta pico Ce (min)',
-            'Caída 50% CeSEV post-STOP (min)': 'Caída 50% Ce post-STOP (min)',
-            'Caída 80% CeSEV post-STOP (min)': 'Caída 80% Ce post-STOP (min)',
-            'Caída < Umbral CeSEV post-STOP (min)': 'Caída < Umbral Ce post-STOP (min)',
-            'Potencia CeSEV / C50': 'Potencia Ce / C50',
+        if nom in mapa_norm:
+            nom_base = mapa_norm[nom]
+            break
+    if nom_base == nom:
+        if nom.startswith('Ce ('): nom_base = '__CE__'
+        elif nom.startswith('Cp ('): nom_base = '__CP__'
+        elif nom.startswith('Cp − Ce ('): nom_base = '__DIFF__'
+        elif nom.startswith('dCe/dt ('): nom_base = '__DCE__'
+        elif nom.startswith('Ce final ('): nom_base = '__CEFIN__'
+        else:
+            nom_base = {
+                'Histéresis (min)': '__HIST__',
+                'Tiempo hasta pico Ce (min)': '__TPICO__',
+                'Caída 50% Ce post-STOP (min)': '__C50__',
+                'Caída 80% Ce post-STOP (min)': '__C80__',
+                'Caída < Umbral Ce post-STOP (min)': '__CUMB__',
+                'Potencia Ce / C50': '__POT__',
+            }.get(nom, nom)
+    if es_inhalatorio(farmaco):
+        sg = sigla_inhalatorio(farmaco)
+        mapa_inhal = {
+            '__CE__': f'Ce{sg}%',
+            '__CP__': f'et{sg}%',
+            '__IN__': f'in{sg} (%)',
+            '__DIFF__': f'et{sg}% − Ce{sg}%',
+            '__DCE__': f'dCe{sg}/dt (%/min)',
+            '__CEFIN__': f'Ce{sg} final (%)',
+            '__HIST__': f'Histéresis et{sg}–Ce{sg} (min)',
+            '__TPICO__': f'Tiempo hasta pico Ce{sg} (min)',
+            '__C50__': f'Caída 50% Ce{sg} post-STOP (min)',
+            '__C80__': f'Caída 80% Ce{sg} post-STOP (min)',
+            '__CUMB__': f'Caída < Umbral Ce{sg} post-STOP (min)',
+            '__POT__': f'Potencia Ce{sg} / C50',
         }
-        if nom in mapa_iv:
-            return mapa_iv[nom]
-        for pref in ('Ce (', 'Cp (', 'Cp − Ce (', 'Ce final ('):
-            if nom.startswith(pref):
-                return f"{pref}{u})"
-        if nom.startswith('dCe/dt ('):
-            return f"dCe/dt ({u}/min)"
-        return nom
+        return mapa_inhal.get(nom_base, nom)
+    mapa_iv = {
+        '__CE__': f'Ce ({u})',
+        '__CP__': f'Cp ({u})',
+        '__DIFF__': f'Cp − Ce ({u})',
+        '__DCE__': f'dCe/dt ({u}/min)',
+        '__CEFIN__': f'Ce final ({u})',
+        '__HIST__': 'Histéresis (min)',
+        '__TPICO__': 'Tiempo hasta pico Ce (min)',
+        '__C50__': 'Caída 50% Ce post-STOP (min)',
+        '__C80__': 'Caída 80% Ce post-STOP (min)',
+        '__CUMB__': 'Caída < Umbral Ce post-STOP (min)',
+        '__POT__': 'Potencia Ce / C50',
+    }
+    return mapa_iv.get(nom_base, nom)
 
 
 def _aplicar_corte_stop_dicts(ev_dicts, t_stop, extender_infusion=True):
@@ -197,7 +245,7 @@ def _aplicar_corte_stop_dicts(ev_dicts, t_stop, extender_infusion=True):
     if extender_infusion:
         infs = [
             s for s in copia
-            if s['tipo'] in ('Infusión', 'etSEV') and float(s['dosis']) > 0.0 and float(s['ini']) < float(s['fin'])
+            if (s['tipo'] == 'Infusión' or str(s['tipo']).startswith('et')) and float(s['dosis']) > 0.0 and float(s['ini']) < float(s['fin'])
         ]
         if infs:
             ultima = max(infs, key=lambda s: float(s['fin']))
@@ -231,7 +279,7 @@ def _resumen_esquema_texto(ev_dicts):
         ini, fin = float(s['ini']), float(s['fin'])
         if d <= 0.0 or (s['tipo'] != 'Bolo' and ini >= fin):
             continue
-        pref = 'B' if s['tipo'] == 'Bolo' else ('etSEV' if s['tipo'] == 'etSEV' else 'I')
+        pref = 'B' if s['tipo'] == 'Bolo' else (s['tipo'] if str(s['tipo']).startswith('et') else 'I')
         partes.append(f"{pref}:{d:g}{s['unidad']}({ini:g}-{fin:g}m)")
     if not partes:
         return 'Sin dosis'
@@ -257,6 +305,8 @@ PK_DEFAULT_LAB = {
     'Ketamina':      'Kamp 2020 (Alométrico)',
     'Propofol':      'Schnider 1998 (Edad, Peso, Altura y LBM)',
     'Sevoflurano':   'Equilibrio inmediato (CeSEV% = etSEV%)',
+    'Isoflurano':    'Equilibrio inmediato (CeISO% = etISO%)',
+    'Desflurano':    'Equilibrio inmediato (CeDES% = etDES%)',
 }
 
 
@@ -265,12 +315,12 @@ def _obtener_opciones_ke0_pares(farmaco, pk_ref=None):
     Retorna lista de tuplas (etiqueta_formateada, clave_interna)
     con formato estricto: 'Ke0 valor_numerico (autor y año)' evaluado al paciente actual.
     """
-    if farmaco == 'Sevoflurano':
+    if es_inhalatorio(farmaco):
         pares_sevo = [
             (opt.replace('min⁻¹', '1/min'), opt)
-            for opt in CATALOGO_FARMACOS['Sevoflurano']['opciones_ke0']
+            for opt in CATALOGO_FARMACOS[farmaco]['opciones_ke0']
         ]
-        pbpk_opt = 'Equilibrio cerebral fisiológico (Lerou-Mapleson 2001 PBPK)'
+        pbpk_opt = INHAL_PBPK_CONSTANTES[farmaco]['etiqueta_ke0_pbpk']
         pares_sevo.append((pbpk_opt, pbpk_opt))
         return pares_sevo
 
@@ -1023,7 +1073,11 @@ def _etiqueta_eje_entrada(var, farmaco, unidad_iso='', align_stop=False):
     if var == 'Tiempo (min)' and align_stop:
         return 'Tiempo post-STOP (min)'
     if var == 'Ce fármaco libre':
-        return 'etSEV libre (%)' if farmaco == 'Sevoflurano' else f"Ce {farmaco} libre ({_unidad_conc(farmaco)})"
+        if farmaco == 'Sevoflurano':
+            return 'etSEV libre (%)'
+        if es_inhalatorio(farmaco):
+            return f'Ce{sigla_inhalatorio(farmaco)} libre (%)'
+        return f"Ce {farmaco} libre ({_unidad_conc(farmaco)})"
     if var == 'Co-agente libre (Prop/Sevo/Opio/Ket)':
         return f"Co-agente libre ({unidad_iso})" if unidad_iso else var
     return var
@@ -1031,11 +1085,11 @@ def _etiqueta_eje_entrada(var, farmaco, unidad_iso='', align_stop=False):
 
 def _etiqueta_eje_salida(nom, unidad_iso='', umbral_ce=None, unidad_farm='ng/ml', norm_stop=False):
     if _es_salida_umbral(nom) and umbral_ce is not None:
-        lbl_c = 'CeSEV' if 'CeSEV' in str(nom) else 'Ce'
+        lbl_c = next((f'Ce{s}' for s in ('SEV', 'ISO', 'DES') if f'Ce{s}' in str(nom)), 'Ce')
         return f"Tiempo (min) > {lbl_c} {umbral_ce:g} {unidad_farm}"
-    if nom in ('Caída < Umbral Ce post-STOP (min)', 'Caída < Umbral CeSEV post-STOP (min)') and umbral_ce is not None:
+    if isinstance(nom, str) and nom.startswith('Caída < Umbral Ce') and nom.endswith('post-STOP (min)') and umbral_ce is not None:
         return f"Caída < {umbral_ce:g} {unidad_farm} post-STOP (min)"
-    if norm_stop and isinstance(nom, str) and (nom.startswith('Ce (') or nom.startswith('Cp (') or nom in ('CeSEV%', 'etSEV%')):
+    if norm_stop and isinstance(nom, str) and (nom.startswith('Ce (') or nom.startswith('Cp (') or nom in ('CeSEV%', 'etSEV%', 'CeISO%', 'etISO%', 'CeDES%', 'etDES%')):
         return f"{nom.split(' (')[0]} (% respecto al corte STOP)"
     if nom == SALIDA_PD_MARCADA:
         return 'Efecto PD'
@@ -1056,10 +1110,14 @@ def _etiqueta_eje_salida(nom, unidad_iso='', umbral_ce=None, unidad_farm='ng/ml'
 # CELDA 14 (LAB 2/4): MOTOR CINÉTICO MULTIDIMENSIONAL (RK4 POR TRAMOS)
 # =====================================================================
 SALIDAS_SOLO_DINAMICAS = {
-    'Cp − Ce (ng/ml)', 'Cp − Ce (ug/ml)', 'Cp − Ce (%)', 'etSEV% − CeSEV%',
-    'dCe/dt (ng/ml/min)', 'dCe/dt (ug/ml/min)', 'dCe/dt (%/min)', 'dCeSEV/dt (%/min)',
+    'Cp − Ce (ng/ml)', 'Cp − Ce (ug/ml)', 'Cp − Ce (%)',
+    'etSEV% − CeSEV%', 'etISO% − CeISO%', 'etDES% − CeDES%',
+    'dCe/dt (ng/ml/min)', 'dCe/dt (ug/ml/min)', 'dCe/dt (%/min)',
+    'dCeSEV/dt (%/min)', 'dCeISO/dt (%/min)', 'dCeDES/dt (%/min)',
     'Histéresis (min)', 'Histéresis etSEV–CeSEV (min)',
-    'Tiempo hasta pico Ce (min)', 'Tiempo hasta pico CeSEV (min)'
+    'Histéresis etISO–CeISO (min)', 'Histéresis etDES–CeDES (min)',
+    'Tiempo hasta pico Ce (min)', 'Tiempo hasta pico CeSEV (min)',
+    'Tiempo hasta pico CeISO (min)', 'Tiempo hasta pico CeDES (min)'
 }
 
 
@@ -1089,7 +1147,7 @@ def _construir_eventos_vec(eventos_dict, peso_g, dil_g, factor_g=None):
         if ini >= fin or d <= 0:
             continue
         dur = max(0.001, fin - ini)
-        if tipo == 'etSEV' or u == '%':
+        if str(tipo).startswith('et') or u == '%':
             tasa = np.full_like(peso_g, d, dtype=float)
         elif tipo == 'Bolo':
             if u == 'ug': masa = np.full_like(peso_g, d, dtype=float)
@@ -1172,22 +1230,23 @@ def _construir_malla_temporal(eventos, t_fin, max_rate, extra_cuts=None, t_wash_
 
 
 def _guardar_conc_out(dest, ce_a, cp_a, diff_a, dce_a, ce_fin_a, key_umb, t_umb_a, pot_a):
-    """Registra salidas de concentración en ng/ml, ug/ml y nomenclatura Sevoflurano (etSEV% / CeSEV%)."""
+    """Registra salidas de concentración en ng/ml, ug/ml y nomenclatura inhalatoria (SEV/ISO/DES)."""
     for u_k in ('ng/ml', 'ug/ml', '%'):
         dest[f'Ce ({u_k})'] = ce_a
         dest[f'Cp ({u_k})'] = cp_a
         dest[f'Cp − Ce ({u_k})'] = diff_a
         dest[f'dCe/dt ({u_k}/min)'] = dce_a
         dest[f'Ce final ({u_k})'] = ce_fin_a
-    dest['CeSEV%'] = ce_a
-    dest['etSEV%'] = cp_a
-    dest['etSEV% − CeSEV%'] = diff_a
-    dest['dCeSEV/dt (%/min)'] = dce_a
-    dest['CeSEV final (%)'] = ce_fin_a
+    for _sg in ('SEV', 'ISO', 'DES'):
+        dest[f'Ce{_sg}%'] = ce_a
+        dest[f'et{_sg}%'] = cp_a
+        dest[f'et{_sg}% − Ce{_sg}%'] = diff_a
+        dest[f'dCe{_sg}/dt (%/min)'] = dce_a
+        dest[f'Ce{_sg} final (%)'] = ce_fin_a
+        dest[f'Tiempo (min) > Umbral Ce{_sg} (%)'] = t_umb_a
+        dest[f'Potencia Ce{_sg} / C50'] = pot_a
     dest[key_umb] = t_umb_a
-    dest['Tiempo (min) > Umbral CeSEV (%)'] = t_umb_a
     dest['Potencia Ce / C50'] = pot_a
-    dest['Potencia CeSEV / C50'] = pot_a
 
 
 def evaluar_escenario(
@@ -1238,12 +1297,13 @@ def evaluar_escenario(
     dil_g  = mallas_nt.get('Dilución (ug/ml)', np.full(nt_shape, dil_def, dtype=float))
     fac_g  = mallas_nt.get('Factor de dosis (×)', None)
     tstop_ax = mallas_nt.get('Tiempo de corte STOP (min)', None)
-    ce_lib = mallas_nt.get(
-        'Ce fármaco libre',
-        mallas_nt.get(
-            'etSEV libre (%)',
-            mallas_nt.get('CeSEV libre (%)', mallas_nt.get('Ce fármaco libre (ng/ml)', None))
-        )
+    ce_lib = next(
+        (mallas_nt[k] for k in (
+            'Ce fármaco libre', 'etSEV libre (%)', 'CeSEV libre (%)',
+            'etISO libre (%)', 'CeISO libre (%)', 'etDES libre (%)', 'CeDES libre (%)',
+            'Ce fármaco libre (ng/ml)'
+        ) if k in mallas_nt),
+        None
     )
     co_lib = mallas_nt.get(
         'Co-agente libre (Prop/Sevo/Opio/Ket)',
@@ -1283,12 +1343,14 @@ def evaluar_escenario(
     ce_eval_delay = None
 
     necesita_bis_delay = any(
-        (s_req == 'PD: BIS con delay (Eleveld 2018)')
-        or (s_req == SALIDA_PD_MARCADA and pd_item == 'BIS con delay (Eleveld 2018)')
+        (s_req in ('PD: BIS con delay (Eleveld 2018)', 'PD: BIS con delay (Eleveld 2018 / Edad)'))
+        or (s_req == SALIDA_PD_MARCADA and pd_item in ('BIS con delay (Eleveld 2018)', 'BIS con delay (Eleveld 2018 / Edad)'))
         for s_req in salidas_req
     )
 
-    es_sevo = (farmaco == 'Sevoflurano')
+    es_sevo = es_inhalatorio(farmaco)
+    sg_inhal = sigla_inhalatorio(farmaco) if es_sevo else 'SEV'
+    c_inhal = INHAL_PBPK_CONSTANTES.get(farmaco, SEVO_PBPK_CONSTANTES)
     es_sevo_ke0_pbpk = es_sevo and ('PBPK' in str(ke0_str or '') or 'fisiológico' in str(ke0_str or '').lower())
     es_sevo_pbpk = es_sevo and (('PBPK' in str(mod_pk or '')) or es_sevo_ke0_pbpk)
     insev_eval = None
@@ -1315,7 +1377,8 @@ def evaluar_escenario(
             while not it_f.finished:
                 idx_f = it_f.multi_index
                 fisiol = calcular_fisiologia_lerou_2001(
-                    float(peso_g[idx_f]), float(alt_g[idx_f]), sexo, float(edad_g[idx_f])
+                    float(peso_g[idx_f]), float(alt_g[idx_f]), sexo, float(edad_g[idx_f]),
+                    farmaco=farmaco
                 )
                 gc_raw[idx_f]  = float(fisiol['q_lmin'])
                 crf_raw[idx_f] = float(fisiol['frc_l'])
@@ -1366,8 +1429,9 @@ def evaluar_escenario(
         zeros_eval = np.zeros_like(ce_eval)
         out['Histéresis (min)']              = zeros_eval
         out['Tiempo hasta pico Ce (min)']    = zeros_eval
-        out['Histéresis etSEV–CeSEV (min)']  = zeros_eval
-        out['Tiempo hasta pico CeSEV (min)'] = zeros_eval
+        for _sg in ('SEV', 'ISO', 'DES'):
+            out[f'Histéresis et{_sg}–Ce{_sg} (min)']  = zeros_eval
+            out[f'Tiempo hasta pico Ce{_sg} (min)'] = zeros_eval
         for k_dec in SALIDAS_DECAIMIENTO:
             out[k_dec] = np.full_like(ce_eval, np.nan)
         _guardar_conc_out(
@@ -1381,7 +1445,7 @@ def evaluar_escenario(
             t_stop_max_ax = float(np.max(tstop_ax))
             infs = [
                 s for s in ev_dicts_use
-                if s['tipo'] in ('Infusión', 'etSEV') and float(s['dosis']) > 0.0 and float(s['ini']) < float(s['fin'])
+                if (s['tipo'] == 'Infusión' or str(s['tipo']).startswith('et')) and float(s['dosis']) > 0.0 and float(s['ini']) < float(s['fin'])
             ]
             if infs:
                 ultima = max(infs, key=lambda s: float(s['fin']))
@@ -1428,8 +1492,9 @@ def evaluar_escenario(
             cp_eval = nan_full.copy()
             out['Histéresis (min)']              = nan_full.copy()
             out['Tiempo hasta pico Ce (min)']    = nan_full.copy()
-            out['Histéresis etSEV–CeSEV (min)']  = nan_full.copy()
-            out['Tiempo hasta pico CeSEV (min)'] = nan_full.copy()
+            for _sg in ('SEV', 'ISO', 'DES'):
+                out[f'Histéresis et{_sg}–Ce{_sg} (min)']  = nan_full.copy()
+                out[f'Tiempo hasta pico Ce{_sg} (min)'] = nan_full.copy()
             for k_dec in SALIDAS_DECAIMIENTO:
                 out[k_dec] = nan_full.copy()
             _guardar_conc_out(
@@ -1445,7 +1510,7 @@ def evaluar_escenario(
                 t_fin_metricas = (t_stop_max + t_max_eje) if align_stop else max(t_max_eje, t_stop_max if (norm_stop or usa_tstop_axis) else 0.0)
             else:
                 t_fin_metricas = max(1.0, float(t_sim_default), t_stop_max if (norm_stop or usa_tstop_axis) else 0.0)
-            defs_p = SEVO_PBPK_CONSTANTES['defaults_evento']
+            defs_p = c_inhal['defaults_evento']
             t_max_sim = max(float(t_fin_metricas), float(np.max(t_stop_eff)) + (240.0 if necesita_decay else 10.0))
             if guardar_t and len(t_vals) > 0:
                 t_max_sim = max(t_max_sim, float(np.max(t_vals)) + (float(np.max(t_stop_eff)) if align_stop else 0.0))
@@ -1485,14 +1550,15 @@ def evaluar_escenario(
                             continue
                         fin_s = min(fin_s, t_st_i)
                     if ini_s < fin_s:
-                        dial_s = max(0.0, min(SEVO_PBPK_CONSTANTES['dial_max_pct'], float(s['dosis']) * f_m))
+                        dial_s = max(0.0, min(c_inhal['dial_max_pct'], float(s['dosis']) * f_m))
                         fgf_s = max(0.2, float(s.get('fgf', defs_p['fgf'])))
                         fr_s  = max(4.0, float(s.get('fr',  defs_p['fr'])))
                         tv_s  = max(50.0, float(s.get('tv', defs_p['tv'])))
                         tramos_i.append((ini_s, fin_s, dial_s, fgf_s, fr_s, tv_s))
 
                 in_a, et_a, ce_a, _, _, _ = simular_sevoflurano_pbpk_1f(
-                    t_p_grid, tramos_i, float(peso_g[idx]), float(alt_g[idx]), sexo, float(edad_g[idx])
+                    t_p_grid, tramos_i, float(peso_g[idx]), float(alt_g[idx]), sexo, float(edad_g[idx]),
+                    farmaco=farmaco
                 )
                 if not es_sevo_ke0_pbpk:
                     k_eff_p = float(ke0_raw[idx]) if necesita_pk_params else resolver_ke0_sevo(ke0_str)
@@ -1546,11 +1612,12 @@ def evaluar_escenario(
             out['Caída 50% Ce post-STOP (min)']     = _expandir_estatico(t_fall50)
             out['Caída 80% Ce post-STOP (min)']     = _expandir_estatico(t_fall80)
             out['Caída < Umbral Ce post-STOP (min)'] = _expandir_estatico(t_fall_umb)
-            out['Histéresis etSEV–CeSEV (min)']         = out['Histéresis (min)']
-            out['Tiempo hasta pico CeSEV (min)']        = out['Tiempo hasta pico Ce (min)']
-            out['Caída 50% CeSEV post-STOP (min)']      = out['Caída 50% Ce post-STOP (min)']
-            out['Caída 80% CeSEV post-STOP (min)']      = out['Caída 80% Ce post-STOP (min)']
-            out['Caída < Umbral CeSEV post-STOP (min)'] = out['Caída < Umbral Ce post-STOP (min)']
+            for _sg in ('SEV', 'ISO', 'DES'):
+                out[f'Histéresis et{_sg}–Ce{_sg} (min)']         = out['Histéresis (min)']
+                out[f'Tiempo hasta pico Ce{_sg} (min)']        = out['Tiempo hasta pico Ce (min)']
+                out[f'Caída 50% Ce{_sg} post-STOP (min)']      = out['Caída 50% Ce post-STOP (min)']
+                out[f'Caída 80% Ce{_sg} post-STOP (min)']      = out['Caída 80% Ce post-STOP (min)']
+                out[f'Caída < Umbral Ce{_sg} post-STOP (min)'] = out['Caída < Umbral Ce post-STOP (min)']
 
             if guardar_t:
                 def _acomodar_t_p(arr_t):
@@ -1723,8 +1790,9 @@ def evaluar_escenario(
 
             out['Histéresis (min)']              = _expandir_estatico(np.where(valid_dyn, np.abs(t_max_ce - t_max_cp), np.nan))
             out['Tiempo hasta pico Ce (min)']    = _expandir_estatico(np.where(valid_dyn, t_max_ce, np.nan))
-            out['Histéresis etSEV–CeSEV (min)']  = out['Histéresis (min)']
-            out['Tiempo hasta pico CeSEV (min)'] = out['Tiempo hasta pico Ce (min)']
+            for _sg in ('SEV', 'ISO', 'DES'):
+                out[f'Histéresis et{_sg}–Ce{_sg} (min)']  = out['Histéresis (min)']
+                out[f'Tiempo hasta pico Ce{_sg} (min)'] = out['Tiempo hasta pico Ce (min)']
             ce_fin_exp = _expandir_estatico(np.where(valid_dyn, ce_final, np.nan))
             t_umb_exp  = _expandir_estatico(np.where(valid_dyn, t_umbral, np.nan))
 
@@ -1738,9 +1806,10 @@ def evaluar_escenario(
                 out['Caída 50% Ce post-STOP (min)']         = _expandir_estatico(f50_clean)
                 out['Caída 80% Ce post-STOP (min)']         = _expandir_estatico(f80_clean)
                 out['Caída < Umbral Ce post-STOP (min)']    = _expandir_estatico(fumb_clean)
-                out['Caída 50% CeSEV post-STOP (min)']      = out['Caída 50% Ce post-STOP (min)']
-                out['Caída 80% CeSEV post-STOP (min)']      = out['Caída 80% Ce post-STOP (min)']
-                out['Caída < Umbral CeSEV post-STOP (min)'] = out['Caída < Umbral Ce post-STOP (min)']
+                for _sg in ('SEV', 'ISO', 'DES'):
+                    out[f'Caída 50% Ce{_sg} post-STOP (min)']      = out['Caída 50% Ce post-STOP (min)']
+                    out[f'Caída 80% Ce{_sg} post-STOP (min)']      = out['Caída 80% Ce post-STOP (min)']
+                    out[f'Caída < Umbral Ce{_sg} post-STOP (min)'] = out['Caída < Umbral Ce post-STOP (min)']
             else:
                 for k_dec in SALIDAS_DECAIMIENTO:
                     out[k_dec] = _expandir_estatico(np.full(nt_shape, np.nan, dtype=float))
@@ -1791,19 +1860,22 @@ def evaluar_escenario(
     edad_eval = _expandir_estatico(edad_g)
     mask_inval_eval = (~_expandir_estatico(valid_dyn)) if (valid_dyn is not None) else None
     if es_sevo:
-        mac_ref_nd = 1.80 * (10.0 ** (-0.00269 * (np.maximum(1.0, edad_eval) - 40.0)))
+        mac_40_f = float(c_inhal['mac_40'])
+        mac_ref_nd = mac_40_f * (10.0 ** (-0.00269 * (np.maximum(1.0, edad_eval) - 40.0)))
         out['MAC (Mapleson 1996)'] = np.where(mask_inval_eval, np.nan, cp_eval / np.maximum(0.05, mac_ref_nd)) if mask_inval_eval is not None else (cp_eval / np.maximum(0.05, mac_ref_nd))
-        out['inSEV (%)'] = insev_eval if insev_eval is not None else cp_eval
+        in_val_nd = insev_eval if insev_eval is not None else cp_eval
+        out[f'in{sg_inhal} (%)'] = in_val_nd
+        out['inSEV (%)'] = in_val_nd
 
     for s_req in salidas_req:
         if s_req == SALIDA_PD_MARCADA:
-            ce_pd_in = ce_eval_delay if (pd_item == 'BIS con delay (Eleveld 2018)' and ce_eval_delay is not None) else ce_eval
+            ce_pd_in = ce_eval_delay if (pd_item in ('BIS con delay (Eleveld 2018)', 'BIS con delay (Eleveld 2018 / Edad)') and ce_eval_delay is not None) else ce_eval
             val_pd = _evaluar_pd_vectorizado(pd_item, farmaco, ce_pd_in, cp_eval, edad_eval) if pd_item else np.full_like(ce_eval, np.nan)
             if mask_inval_eval is not None:
                 val_pd = np.where(mask_inval_eval, np.nan, val_pd)
             out[s_req] = val_pd
         elif s_req.startswith('PD: '):
-            ce_pd_in = ce_eval_delay if (s_req == 'PD: BIS con delay (Eleveld 2018)' and ce_eval_delay is not None) else ce_eval
+            ce_pd_in = ce_eval_delay if (s_req in ('PD: BIS con delay (Eleveld 2018)', 'PD: BIS con delay (Eleveld 2018 / Edad)') and ce_eval_delay is not None) else ce_eval
             val_pd = _evaluar_pd_vectorizado(s_req, farmaco, ce_pd_in, cp_eval, edad_eval)
             if mask_inval_eval is not None:
                 val_pd = np.where(mask_inval_eval, np.nan, val_pd)
