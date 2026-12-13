@@ -1491,6 +1491,109 @@ class FarmacoMatematica:
         return res if is_arr else float(res.ravel()[0])
 
     @staticmethod
+    def kuizenga_2019_nrcn_prob(c_hyp: Union[float, np.ndarray], farmaco: str, as_percent: bool = True) -> Union[float, np.ndarray]:
+        """Kuizenga et al. (Anesthesiology 2019; Tabla 2) — NrcN monoterapia (0 ng/ml Remifentanilo):
+        Propofol C50=1.62 ug/ml, gamma=5.26 | Sevoflurano C50=0.64 vol%, gamma=6.40."""
+        if farmaco == 'Propofol':
+            c50, gamma = 1.62, 5.26
+        elif farmaco == 'Sevoflurano':
+            c50, gamma = 0.64, 6.40
+        else:
+            return np.full_like(c_hyp, np.nan, dtype=float) if isinstance(c_hyp, np.ndarray) else np.nan
+        return FarmacoMatematica.hill(c_hyp, c50, gamma, 0.0, 100.0 if as_percent else 1.0)
+
+    @staticmethod
+    def kuizenga_2019_tots_prob(c_hyp: Union[float, np.ndarray], farmaco: str, as_percent: bool = True) -> Union[float, np.ndarray]:
+        """Kuizenga et al. (Anesthesiology 2019; Tabla 2) — TOTS monoterapia (0 ng/ml Remifentanilo):
+        Propofol C50=2.82 ug/ml, gamma=2.82 | Sevoflurano C50=0.91 vol%, gamma=3.82."""
+        if farmaco == 'Propofol':
+            c50, gamma = 2.82, 2.82
+        elif farmaco == 'Sevoflurano':
+            c50, gamma = 0.91, 3.82
+        else:
+            return np.full_like(c_hyp, np.nan, dtype=float) if isinstance(c_hyp, np.ndarray) else np.nan
+        return FarmacoMatematica.hill(c_hyp, c50, gamma, 0.0, 100.0 if as_percent else 1.0)
+
+    @staticmethod
+    def olofsen_1999_eeg(ce_pct: Union[float, np.ndarray], farmaco: str, indice: str = 'BIS') -> Union[float, np.ndarray]:
+        """Olofsen & Dahan (Anesthesiology 1999; 90:1345-1353, Ec. 2, Tabla 2).
+        Sigmoide inhibitoria E(t) = Emax + (Emin - Emax) * Ce^g / (Ce^g + IC50^g).
+        Soporta Sevoflurano e Isoflurano para BIS y SEF95.
+        """
+        params = {
+            ('Sevoflurano', 'BIS'): (1.14, 4.5, 94.5, 22.8),
+            ('Sevoflurano', 'SEF'): (1.37, 6.3, 23.9, 9.6),
+            ('Isoflurano', 'BIS'):  (0.60, 5.8, 95.7, 28.9),
+            ('Isoflurano', 'SEF'):  (0.71, 10.5, 22.3, 11.9),
+        }.get((farmaco, indice))
+        if params is None:
+            return np.full_like(np.asarray(ce_pct, dtype=float), np.nan)
+        ic50, gamma, e0, emax = params
+        return FarmacoMatematica.hill(ce_pct, ic50, gamma, e0, emax)
+
+    @staticmethod
+    def rehberg_1999_sef95(ce_pct: Union[float, np.ndarray], farmaco: str) -> Union[float, np.ndarray]:
+        """Rehberg et al. (Anesthesiology 1999; 91:397-405, Ec. 2, Tabla 2).
+        Sigmoide fraccional para SEF95 (Hz) sin burst suppression (Emin = 0 Hz, lambda común = 0.86):
+            E = E0 * (1 - Ce^lambda / (C50^lambda + Ce^lambda))
+        """
+        params = {
+            'Isoflurano':  (24.0, 0.66, 0.86),
+            'Sevoflurano': (25.0, 1.18, 0.86),
+            'Desflurano':  (22.0, 3.48, 0.86),
+        }.get(farmaco)
+        if params is None:
+            return np.full_like(np.asarray(ce_pct, dtype=float), np.nan)
+        e0, c50, lam = params
+        c = np.maximum(np.asarray(ce_pct, dtype=float), 0.0)
+        c_pow = np.power(c, lam)
+        c50_pow = c50 ** lam
+        res = e0 * (1.0 - c_pow / (c50_pow + c_pow))
+        return float(res) if np.ndim(ce_pct) == 0 else res
+
+    @staticmethod
+    def kreuer_2009_eeg(
+        ce_pct: Union[float, np.ndarray],
+        edad: Union[float, np.ndarray],
+        farmaco: str,
+        indice: str = 'BIS'
+    ) -> Union[float, np.ndarray]:
+        """Kreuer et al. (J Clin Monit Comput 2009; 23:299-305, Ecs. pp. 301-302, Tabla 2).
+        Modelo Emax bi-sigmoidal con meseta y burst suppression (E0 = 99, Emax = 0),
+        expresado en múltiplos de MAC ajustado por edad (Mapleson 1996):
+            C_MACeff = Ce / MAC(edad)
+        """
+        mac_40_map = {'Isoflurano': 1.17, 'Sevoflurano': 1.80, 'Desflurano': 6.60}
+        params = {
+            ('Desflurano', 'BIS'):  (41.0, 0.8, 0.3, 4.1, 2.2, 4.8),
+            ('Desflurano', 'NCT'):  (42.0, 1.1, 0.3, 3.9, 1.5, 8.5),
+            ('Sevoflurano', 'BIS'): (41.0, 1.2, 0.4, 4.3, 2.7, 2.3),
+            ('Sevoflurano', 'NCT'): (44.0, 1.1, 0.4, 3.8, 1.7, 6.6),
+            ('Isoflurano', 'BIS'):  (42.0, 0.9, 0.5, 9.6, 1.4, 6.2),
+            ('Isoflurano', 'NCT'):  (44.0, 1.1, 0.3, 3.6, 1.4, 8.9),
+        }.get((farmaco, indice))
+        mac_40 = mac_40_map.get(farmaco)
+        if params is None or mac_40 is None:
+            return np.full_like(np.asarray(ce_pct, dtype=float), np.nan)
+
+        e_plat, c_plat, c50_nobsr, lam_nobsr, c50_bsr, lam_bsr = params
+        edad_eff = np.maximum(np.asarray(edad, dtype=float), 1.0)
+        mac_edad = mac_40 * np.power(10.0, -0.00269 * (edad_eff - 40.0))
+        c_mac = np.maximum(np.asarray(ce_pct, dtype=float), 0.0) / mac_edad
+
+        # Tramo 1: C_MACeff <= C_plateau
+        c_p1 = np.power(c_mac, lam_nobsr)
+        e_tramo1 = 99.0 - (99.0 - e_plat) * (c_p1 / (c50_nobsr ** lam_nobsr + c_p1))
+
+        # Tramo 2: C_MACeff > C_plateau (burst suppression, Emax = 0)
+        delta = np.maximum(c_mac - c_plat, 0.0)
+        c_p2 = np.power(delta, lam_bsr)
+        e_tramo2 = e_plat - e_plat * (c_p2 / (c50_bsr ** lam_bsr + c_p2))
+
+        res = np.where(c_mac <= c_plat, e_tramo1, e_tramo2)
+        return float(res) if (np.ndim(ce_pct) == 0 and np.ndim(edad) == 0) else res
+
+    @staticmethod
     def jonkman_2018_prob(ce_remi: Union[float, np.ndarray], ce_ket: Union[float, np.ndarray], as_percent: bool = True) -> Union[float, np.ndarray]:
         return FarmacoMatematica.jonkman_remi_principal_prob(ce_ket, ce_remi, as_percent=as_percent)
 
