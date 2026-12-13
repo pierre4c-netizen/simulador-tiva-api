@@ -1,6 +1,6 @@
 # =====================================================================
 # catalogos.py — Catálogos clínicos, rangos, constantes PBPK y MAC
-# Generado fielmente desde TIVA Flow (20 celdas 5 medicamentos 5)
+# Generado fielmente desde TIVA Flow (7 fármacos — v2.1.0, retrocompatible Play Store)
 # =====================================================================
 # =====================================================================
 # CELDA 2: CATÁLOGO CENTRAL DE FÁRMACOS Y MODELOS (SINGLE SOURCE OF TRUTH)
@@ -63,6 +63,9 @@ PD_CONFIG = {
     'No ↑ FC/PAS 15% (Vereecke 2013)': {'lbl': 'Prob. No ↑ FC/PAS 15% (%)', 'ylim': (-5, 105), 'invert': False},
     'BIS (Olofsen 1999)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     'SEF (Olofsen 1999)': {'lbl': 'SEF 95% (Hz)', 'ylim': (0, 30), 'invert': True},
+    'SEF95 (Rehberg 1999)': {'lbl': 'SEF 95% (Hz)', 'ylim': (0, 30), 'invert': True},
+    'BIS (Kreuer 2009 / Edad)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
+    'Narcotrend (Kreuer 2009 / Edad)': {'lbl': 'Narcotrend (NCT)', 'ylim': (0, 100), 'invert': True},
     'BIS (Manyam 2007)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     'BIS pre-Laringoscopia (Heyse 2014)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     'BIS post-Laringoscopia (Heyse 2014)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
@@ -71,6 +74,8 @@ PD_CONFIG = {
     'RE pre-Laringoscopia (Heyse 2014)': {'lbl': 'Response Entropy (RE)', 'ylim': (0, 105), 'invert': True},
     'RE post-Laringoscopia (Heyse 2014)': {'lbl': 'Response Entropy (RE)', 'ylim': (0, 105), 'invert': True},
     'PSI-2 (Kuizenga 2019)': {'lbl': 'PSI-2', 'ylim': (0, 100), 'invert': True},
+    'Pérdida de la Conciencia (Kuizenga 2019)': {'lbl': 'Prob. LOC (%)', 'ylim': (-5, 105), 'invert': False},
+    'Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)': {'lbl': 'Prob. Tol. Eléctrica (%)', 'ylim': (-5, 105), 'invert': False},
     'MOAA/S ≤ 1 (Manyam 2006)': {'lbl': 'Prob. MOAA/S ≤ 1 (%)', 'ylim': (-5, 105), 'invert': False},
     'MOAA/S ≥ 4 (Manyam 2006)': {'lbl': 'Prob. MOAA/S ≥ 4 (%)', 'ylim': (-5, 105), 'invert': False},
     'Tolerancia Laringoscopia (Manyam 2006)': {'lbl': 'Prob. Tol. Laringoscopia (%)', 'ylim': (-5, 105), 'invert': False},
@@ -134,6 +139,18 @@ RANGOS_CLINICOS = {
     'Propofol': {
         'LOC C50 población general (Schnider 1999)': (1.68, 1.68),
         'Inducción en adultos (Marsh 1991)': (4.0, 6.0)
+    },
+    'Sevoflurano': {
+        'MAC-awake aprox. (0.6 %)': (0.5, 0.7),
+        'Mantenimiento 0.8–1.2 MAC (1.5–2.4 %)': (1.5, 2.4)
+    },
+    'Isoflurano': {
+        'MAC-awake aprox. (0.4 %)': (0.3, 0.5),
+        'Mantenimiento 0.8–1.2 MAC (0.9–1.4 %)': (0.9, 1.4)
+    },
+    'Desflurano': {
+        'MAC-awake aprox. (2.2 %)': (1.8, 2.6),
+        'Mantenimiento 0.8–1.2 MAC (5.3–7.9 %)': (5.3, 7.9)
     }
 }
 
@@ -316,7 +333,10 @@ CATALOGO_FARMACOS = {
             'BIS (Coppens-Absalom 2011)',
             'BIS (Coppens-Schuttler 2011)',
             'BIS (Eleveld 2018)',
-            'BIS con delay (Eleveld 2018)'
+            'BIS con delay (Eleveld 2018)',
+            'PSI-2 (Kuizenga 2019)',
+            'Pérdida de la Conciencia (Kuizenga 2019)',
+            'Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)'
         ],
         'isobologramas': [
             'Ninguno',
@@ -466,12 +486,21 @@ CATALOGO_FARMACOS['Sevoflurano'] = {
     'opciones_ke0': [
         'Equilibrio inmediato (CeSEV% = etSEV%)',
         'Ke0 0.198 min⁻¹ (Olofsen 1999 BIS)',
-        'Ke0 0.224 min⁻¹ (Olofsen 1999 SEF)'
+        'Ke0 0.224 min⁻¹ (Olofsen 1999 SEF)',
+        'Ke0 0.290 min⁻¹ (Rehberg 1999 SEF95)',
+        'Ke0 0.240 min⁻¹ (Kreuer 2009 BIS)',
+        'Ke0 0.260 min⁻¹ (Kreuer 2009 Narcotrend)'
     ],
     'modelos_pd': [
         'Ninguno',
         'BIS (Olofsen 1999)',
-        'SEF (Olofsen 1999)'
+        'SEF (Olofsen 1999)',
+        'SEF95 (Rehberg 1999)',
+        'BIS (Kreuer 2009 / Edad)',
+        'Narcotrend (Kreuer 2009 / Edad)',
+        'PSI-2 (Kuizenga 2019)',
+        'Pérdida de la Conciencia (Kuizenga 2019)',
+        'Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)'
     ],
     'isobologramas': list(_SEVO_ISOS_PRINC),
     'ventanas_clinicas': [
@@ -482,8 +511,83 @@ CATALOGO_FARMACOS['Sevoflurano'] = {
     'modelos_3d': list(_SEVO_ISOS_PRINC)
 }
 
+# --- 6TO Y 7MO FÁRMACO PRINCIPAL: ISOFLURANO Y DESFLURANO (INHALATORIOS) ---
+FARMACOS_INHALATORIOS = ('Sevoflurano', 'Isoflurano', 'Desflurano')
+INHAL_SIGLAS = {'Sevoflurano': 'SEV', 'Isoflurano': 'ISO', 'Desflurano': 'DES'}
+
+
+def es_inhalatorio(farmaco: str) -> bool:
+    return farmaco in FARMACOS_INHALATORIOS
+
+
+def sigla_inhalatorio(farmaco: str) -> str:
+    return INHAL_SIGLAS.get(farmaco, 'SEV')
+
+
+CATALOGO_FARMACOS['Isoflurano'] = {
+    'dilucion_default': 1.0,
+    'unidades_bolo': ['%'],
+    'unidades_infusion': ['%'],
+    'modelos_pk': [
+        'Equilibrio inmediato (CeISO% = etISO%)',
+        'Lerou 2001 (PBPK / Vaporizador)'
+    ],
+    'opciones_ke0': [
+        'Equilibrio inmediato (CeISO% = etISO%)',
+        'Ke0 0.217 min⁻¹ (Olofsen 1999 BIS)',
+        'Ke0 0.301 min⁻¹ (Olofsen 1999 SEF)',
+        'Ke0 0.290 min⁻¹ (Rehberg 1999 SEF95)',
+        'Ke0 0.160 min⁻¹ (Kreuer 2009 BIS)',
+        'Ke0 0.180 min⁻¹ (Kreuer 2009 Narcotrend)'
+    ],
+    'modelos_pd': [
+        'Ninguno',
+        'BIS (Olofsen 1999)',
+        'SEF (Olofsen 1999)',
+        'SEF95 (Rehberg 1999)',
+        'BIS (Kreuer 2009 / Edad)',
+        'Narcotrend (Kreuer 2009 / Edad)'
+    ],
+    'isobologramas': ['Ninguno'],
+    'ventanas_clinicas': [
+        'Ninguno',
+        'MAC-awake aprox. (0.4 %)',
+        'Mantenimiento 0.8–1.2 MAC (0.9–1.4 %)'
+    ],
+    'modelos_3d': ['Ninguno']
+}
+
+CATALOGO_FARMACOS['Desflurano'] = {
+    'dilucion_default': 1.0,
+    'unidades_bolo': ['%'],
+    'unidades_infusion': ['%'],
+    'modelos_pk': [
+        'Equilibrio inmediato (CeDES% = etDES%)',
+        'Lerou 2001 (PBPK / Vaporizador)'
+    ],
+    'opciones_ke0': [
+        'Equilibrio inmediato (CeDES% = etDES%)',
+        'Ke0 0.610 min⁻¹ (Rehberg 1999 SEF95)',
+        'Ke0 0.540 min⁻¹ (Kreuer 2009 BIS)',
+        'Ke0 0.430 min⁻¹ (Kreuer 2009 Narcotrend)'
+    ],
+    'modelos_pd': [
+        'Ninguno',
+        'SEF95 (Rehberg 1999)',
+        'BIS (Kreuer 2009 / Edad)',
+        'Narcotrend (Kreuer 2009 / Edad)'
+    ],
+    'isobologramas': ['Ninguno'],
+    'ventanas_clinicas': [
+        'Ninguno',
+        'MAC-awake aprox. (2.2 %)',
+        'Mantenimiento 0.8–1.2 MAC (5.3–7.9 %)'
+    ],
+    'modelos_3d': ['Ninguno']
+}
+
 # Sin modelos PD aislados desde isobologramas en el Laboratorio Dimensional
-for _f_lab in ('Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina', 'Sevoflurano'):
+for _f_lab in ('Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina', 'Sevoflurano', 'Isoflurano', 'Desflurano'):
     CATALOGO_FARMACOS[_f_lab]['modelos_pd_lab_extra'] = []
 
 # Aplicar orden canónico a todo CATALOGO_FARMACOS
@@ -491,7 +595,7 @@ for _f_nom, _f_cat in CATALOGO_FARMACOS.items():
     if 'modelos_pk' in _f_cat:
         _f_cat['modelos_pk'] = ordenar_por_antiguedad_az(_f_cat['modelos_pk'])
     for _k_ke0 in ('opciones_ke0', 'opciones_ke0_adulto', 'opciones_ke0_pediatrico'):
-        if _k_ke0 in _f_cat and _f_nom != 'Sevoflurano':
+        if _k_ke0 in _f_cat and not es_inhalatorio(_f_nom):
             _f_cat[_k_ke0] = ordenar_ke0_tpeak(_f_cat[_k_ke0])
     for _k_pd in ('modelos_pd', 'modelos_pd_adulto', 'modelos_pd_pediatrico', 'modelos_pd_lab_extra'):
         if _k_pd in _f_cat:
@@ -500,41 +604,23 @@ for _f_nom, _f_cat in CATALOGO_FARMACOS.items():
         if _k_iso in _f_cat:
             _f_cat[_k_iso] = ordenar_az_antiguedad(_f_cat[_k_iso])
 
+# Preservar orden natural de modelos PK inhalatorios (Equilibrio inmediato primero, PBPK segundo)
 CATALOGO_FARMACOS['Sevoflurano']['modelos_pk'] = ['Equilibrio inmediato (CeSEV% = etSEV%)', 'Lerou-Mapleson 2001 (PBPK / Vaporizador)']
+CATALOGO_FARMACOS['Isoflurano']['modelos_pk']  = ['Equilibrio inmediato (CeISO% = etISO%)', 'Lerou 2001 (PBPK / Vaporizador)']
+CATALOGO_FARMACOS['Desflurano']['modelos_pk']  = ['Equilibrio inmediato (CeDES% = etDES%)', 'Lerou 2001 (PBPK / Vaporizador)']
 
 # =====================================================================
-# CONSTANTES FISIOLÓGICAS Y FISICOQUÍMICAS PBPK DE SEVOFLURANO
+# CONSTANTES FISIOLÓGICAS Y FISICOQUÍMICAS PBPK DE AGENTES INHALATORIOS
 # Fuentes auditadas (normotermia 37 °C):
-# - Fisiología, biometría y circuito circular (ATPD 22 °C / BTPS 37 °C):
-#   Lerou JGC & Booij LHDJ, Br J Anaesth 2001; 86(1):12-28 (Ecs. 10, 22, 27, 28, 43; Tablas 6-7)
-# - Coeficientes de partición (37 °C) y rango del vaporizador:
+# - Fisiología, biometría, circuito circular (ATPD 22 °C / BTPS 37 °C) y
+#   coeficientes de partición de Isoflurano y Desflurano (37 °C):
+#   Lerou JGC & Booij LHDJ, Br J Anaesth 2001; 86(1):12-28 (Ecs. 10, 22, 27, 28, 43; Tablas 5-7)
+# - Coeficientes de partición de Sevoflurano (37 °C) y rangos de vaporizador:
 #   Mapleson WW, Anaesthesia 1998; 53:264-272 (Tablas 3 y 5)
-# - Ajuste de MAC por edad (> 1 año):
+# - Ajuste universal de MAC por edad (> 1 año):
 #   Mapleson WW, Br J Anaesth 1996; 76:179-185 (Ecs. 1-2, Tabla 2)
 # =====================================================================
-SEVO_PBPK_CONSTANTES = {
-    'mac_40': 1.80,             # % a 40 años (Mapleson 1996, Tabla 2 - valor global)
-    'mac_slope_b': -0.00269,    # yr^-1 (Mapleson 1996, Ec. 1; ~6 % por década, edad > 1 año)
-    'mac_ref_age': 40.0,        # años
-    'dial_max_pct': 8.0,        # % máximo estándar del vaporizador (Mapleson 1998, Tabla 5)
-    'lambda_bg': 0.68,          # Coef. partición sangre/gas a 37 °C (Mapleson 1998, Tabla 3)
-    'lambda_tg': {              # Coef. partición tejido/gas a 37 °C (Mapleson 1998, Tabla 3)
-        'pulmon':   1.3,
-        'cerebro':  1.2,
-        'visceras': 2.0,
-        'musculo':  2.0,
-        'grasa':    40.0
-    },
-    'lambda_tb': {              # Coef. partición tejido/sangre = lambda_tg / lambda_bg
-        'pulmon':    1.3  / 0.68,
-        'rinon':     2.0  / 0.68,
-        'corazon':   2.0  / 0.68,
-        'cerebro':   1.2  / 0.68,  # 1.76 (consistente con Yasuda 1989: 1.70 ± 0.09)
-        'higado':    2.0  / 0.68,
-        'musculo':   2.0  / 0.68,
-        'conectivo': 2.0  / 0.68,
-        'grasa':     40.0 / 0.68
-    },
+_PBPK_FISIOLOGIA_COMUN = {
     'circuito': {               # Circuito circular real (Lerou 2001, ATPD 295.15 K)
         'V_I':    2.2,          # L (rama inspiratoria)
         'V_Ea':   1.9,          # L (absorbedor CO2)
@@ -565,21 +651,122 @@ SEVO_PBPK_CONSTANTES = {
         'venoso_central':  0.007056,
         'venoso_magro':    0.020384,
         'venoso_visceras': 0.022344
-    },
-    'defaults_evento': {        # Valores por defecto por tramo en 1 Fármaco (PBPK)
-        'dial': 2.5,            # % vaporizador
-        'fgf':  2.0,            # L/min flujo de gas fresco
-        'fr':   12.0,           # rpm frecuencia respiratoria
-        'tv':   500.0           # mL volumen tidal
     }
 }
 
-def calcular_mac_sevo_mapleson(edad):
-    """
-    Calcula la MAC de Sevoflurano ajustada por edad (normotermia 37 °C) según
-    Mapleson WW, Br J Anaesth 1996; 76:179-185 (Ecs. 1-2, Tabla 2).
-    Válida para edad > 1 año; para edad <= 1 año se acota a 1 año (2.29 %).
-    """
+INHAL_PBPK_CONSTANTES = {
+    'Sevoflurano': {
+        **_PBPK_FISIOLOGIA_COMUN,
+        'sigla': 'SEV',
+        'nombre_modelo_pbpk': 'Lerou-Mapleson 2001 (PBPK / Vaporizador)',
+        'etiqueta_ke0_pbpk': 'Equilibrio cerebral fisiológico (Lerou-Mapleson 2001 PBPK)',
+        'mac_40': 1.80,             # % a 40 años (Mapleson 1996, Tabla 2 - valor global)
+        'mac_slope_b': -0.00269,    # yr^-1 (Mapleson 1996, Ec. 1; ~6 % por década, edad > 1 año)
+        'mac_ref_age': 40.0,        # años
+        'dial_max_pct': 8.0,        # % máximo estándar del vaporizador (Mapleson 1998, Tabla 5)
+        'vapor_l_por_ml_liq': 0.184,# L vapor / mL líquido a 22 °C (1 atm)
+        'lambda_bg': 0.68,          # Coef. partición sangre/gas a 37 °C (Mapleson 1998, Tabla 3)
+        'lambda_tg': {              # Coef. partición tejido/gas a 37 °C (Mapleson 1998, Tabla 3)
+            'pulmon':   1.3,
+            'cerebro':  1.2,
+            'visceras': 2.0,
+            'musculo':  2.0,
+            'grasa':    40.0
+        },
+        'lambda_tb': {              # Coef. partición tejido/sangre = lambda_tg / lambda_bg
+            'pulmon':    1.3  / 0.68,
+            'rinon':     2.0  / 0.68,
+            'corazon':   2.0  / 0.68,
+            'cerebro':   1.2  / 0.68,
+            'higado':    2.0  / 0.68,
+            'musculo':   2.0  / 0.68,
+            'conectivo': 2.0  / 0.68,
+            'grasa':     40.0 / 0.68
+        },
+        'defaults_evento': {
+            'dial': 2.5, 'fgf': 2.0, 'fr': 12.0, 'tv': 500.0
+        }
+    },
+    'Isoflurano': {
+        **_PBPK_FISIOLOGIA_COMUN,
+        'sigla': 'ISO',
+        'nombre_modelo_pbpk': 'Lerou 2001 (PBPK / Vaporizador)',
+        'etiqueta_ke0_pbpk': 'Equilibrio cerebral fisiológico (Lerou 2001 PBPK)',
+        'mac_40': 1.17,             # % a 40 años (Mapleson 1996, Tabla 2 - valor global)
+        'mac_slope_b': -0.00269,    # yr^-1 (Mapleson 1996, Ec. 1; edad > 1 año)
+        'mac_ref_age': 40.0,        # años
+        'dial_max_pct': 5.0,        # % máximo estándar del vaporizador (Mapleson 1998, Tabla 5)
+        'vapor_l_por_ml_liq': 0.196,# L vapor / mL líquido a 22 °C (1 atm, Laster 1994)
+        'lambda_bg': 1.50,          # Coef. partición sangre/gas a 37 °C (Lerou 2001, Tabla 5)
+        'lambda_tg': {              # Coef. partición tejido/gas = lambda_tb * lambda_bg
+            'pulmon':   1.1  * 1.50,
+            'cerebro':  2.4  * 1.50,
+            'visceras': 2.3  * 1.50,
+            'musculo':  1.5  * 1.50,
+            'grasa':    63.0 * 1.50
+        },
+        'lambda_tb': {              # Coef. partición tejido/sangre a 37 °C (Lerou 2001, Tabla 5)
+            'pulmon':    1.1,
+            'rinon':     1.3,
+            'corazon':   1.5,
+            'cerebro':   2.4,
+            'higado':    2.3,
+            'musculo':   1.5,
+            'conectivo': 2.0,
+            'grasa':     63.0
+        },
+        'defaults_evento': {
+            'dial': 1.5, 'fgf': 2.0, 'fr': 12.0, 'tv': 500.0
+        }
+    },
+    'Desflurano': {
+        **_PBPK_FISIOLOGIA_COMUN,
+        'sigla': 'DES',
+        'nombre_modelo_pbpk': 'Lerou 2001 (PBPK / Vaporizador)',
+        'etiqueta_ke0_pbpk': 'Equilibrio cerebral fisiológico (Lerou 2001 PBPK)',
+        'mac_40': 6.60,             # % a 40 años (Mapleson 1996, Tabla 2 - valor global)
+        'mac_slope_b': -0.00269,    # yr^-1 (Mapleson 1996, Ec. 1; edad > 1 año)
+        'mac_ref_age': 40.0,        # años
+        'dial_max_pct': 18.0,       # % máximo estándar del vaporizador (Mapleson 1998, Tabla 5)
+        'vapor_l_por_ml_liq': 0.211,# L vapor / mL líquido a 22 °C (1 atm, Laster 1994)
+        'lambda_bg': 0.52,          # Coef. partición sangre/gas a 37 °C (Lerou 2001, Tabla 5)
+        'lambda_tg': {              # Coef. partición tejido/gas = lambda_tb * lambda_bg
+            'pulmon':   1.30  * 0.52,
+            'cerebro':  1.04  * 0.52,
+            'visceras': 1.06  * 0.52,
+            'musculo':  1.81  * 0.52,
+            'grasa':    23.08 * 0.52
+        },
+        'lambda_tb': {              # Coef. partición tejido/sangre a 37 °C (Lerou 2001, Tabla 5)
+            'pulmon':    1.30,
+            'rinon':     0.77,
+            'corazon':   1.04,
+            'cerebro':   1.04,
+            'higado':    1.06,
+            'musculo':   1.81,
+            'conectivo': 1.40,
+            'grasa':     23.08
+        },
+        'defaults_evento': {
+            'dial': 6.0, 'fgf': 2.0, 'fr': 12.0, 'tv': 500.0
+        }
+    }
+}
+
+# Alias retrocompatible para Sevoflurano (2+ Fármacos y llamadas legadas)
+SEVO_PBPK_CONSTANTES = INHAL_PBPK_CONSTANTES['Sevoflurano']
+
+
+def calcular_mac_inhalatorio_mapleson(edad, farmaco='Sevoflurano'):
+    '''
+    Calcula la MAC ajustada por edad (normotermia 37 °C) para Sevoflurano, Isoflurano
+    o Desflurano según Mapleson WW, Br J Anaesth 1996; 76:179-185 (Ecs. 1-2, Tabla 2).
+    Válida para edad > 1 año; para edad <= 1 año se acota a 1 año.
+    '''
     edad_eff = max(1.0, float(edad))
-    c = SEVO_PBPK_CONSTANTES
+    c = INHAL_PBPK_CONSTANTES.get(farmaco, SEVO_PBPK_CONSTANTES)
     return c['mac_40'] * (10.0 ** (c['mac_slope_b'] * (edad_eff - c['mac_ref_age'])))
+
+
+def calcular_mac_sevo_mapleson(edad):
+    return calcular_mac_inhalatorio_mapleson(edad, 'Sevoflurano')
