@@ -4,7 +4,15 @@
 import numpy as np
 from scipy.integrate import odeint
 from typing import Dict, Any, List, Tuple, Optional
-from catalogos import SEVO_PBPK_CONSTANTES, calcular_mac_sevo_mapleson, ordenar_az_antiguedad
+from catalogos import (
+    INHAL_PBPK_CONSTANTES,
+    SEVO_PBPK_CONSTANTES,
+    calcular_mac_inhalatorio_mapleson,
+    calcular_mac_sevo_mapleson,
+    es_inhalatorio,
+    sigla_inhalatorio,
+    ordenar_az_antiguedad,
+)
 from farmaco_math import FarmacoMatematica, get_pk_params, clean_arr
 from sevo_pbpk import resolver_ke0_sevo, simular_sevoflurano_1f, simular_sevoflurano_pbpk_1f
 
@@ -53,11 +61,33 @@ MULTI_FARMACOS_META = {
         'lim_default': 5.0,
         'pk_default': 'Equilibrio inmediato (CeSEV% = etSEV%)',
         'ke0_default': 'Equilibrio inmediato (CeSEV% = etSEV%)'
+    },
+    'Isoflurano': {
+        'tipo_admin': 'inhalatorio',
+        'unidad': '%',
+        'color_cp': '#8e24aa',
+        'color_ce': '#4a148c',
+        'lim_default': 3.5,
+        'pk_default': 'Equilibrio inmediato (CeISO% = etISO%)',
+        'ke0_default': 'Equilibrio inmediato (CeISO% = etISO%)'
+    },
+    'Desflurano': {
+        'tipo_admin': 'inhalatorio',
+        'unidad': '%',
+        'color_cp': '#0288d1',
+        'color_ce': '#01579b',
+        'lim_default': 12.0,
+        'pk_default': 'Equilibrio inmediato (CeDES% = etDES%)',
+        'ke0_default': 'Equilibrio inmediato (CeDES% = etDES%)'
     }
 }
 
 MULTI_FARMACOS_IV = ['Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina']
-MULTI_FARMACOS_ALL = ['Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina', 'Sevoflurano']
+MULTI_FARMACOS_ALL = ['Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina', 'Sevoflurano', 'Isoflurano', 'Desflurano']
+
+_ALIAS_INTERACCION_MULTI = {
+    'Propofol + Fentanilo — LOC (Smith 1994 / Edad)': 'Propofol + Fentanilo — LOC (Smith 1994)',
+}
 
 
 # Catálogo unificado de 67 interacciones (4 triples + 63 pares IV y Balanceada)
@@ -570,8 +600,8 @@ def _clean_2d(mat: np.ndarray) -> List[List[Optional[float]]]:
 
 
 def _etiqueta_eje_multi(farmaco: str) -> str:
-    if farmaco == 'Sevoflurano':
-        return 'etSEV (%)'
+    if es_inhalatorio(farmaco):
+        return f'et{sigla_inhalatorio(farmaco)} (%)'
     u = MULTI_FARMACOS_META.get(farmaco, {}).get('unidad', '')
     return f"{farmaco} Ce ({u})" if u else f"{farmaco} Ce"
 
@@ -1125,9 +1155,13 @@ def simular_multi_api(
     minutos_totales = max(int(minutos_simulacion), int(np.ceil(max_ev_fin)) + 60 if max_ev_fin > 0 else int(minutos_simulacion))
     t_arr = np.linspace(0.0, float(minutos_totales), (minutos_totales * 10) + 1)
 
+    interaccion_norm = _ALIAS_INTERACCION_MULTI.get(interaccion, interaccion)
     cp_dict, ce_dict, ke0_dict = {}, {}, {}
     insev_arr, mac_arr = None, None
     pbpk_info = None
+    ingas_por_farmaco: Dict[str, Any] = {}
+    mac_por_farmaco: Dict[str, Any] = {}
+    pbpk_info_por_farmaco: Dict[str, Any] = {}
 
     for f_nom, cfg in farmacos_config.items():
         if f_nom not in MULTI_FARMACOS_META:
@@ -1138,14 +1172,16 @@ def simular_multi_api(
         ke0_str = cfg.get("ke0_tpeak", "Ninguno")
         eventos = cfg.get("eventos", [])
 
-        if f_nom == "Sevoflurano":
-            mac_edad = calcular_mac_sevo_mapleson(edad)
+        if es_inhalatorio(f_nom):
+            c_inh = INHAL_PBPK_CONSTANTES.get(f_nom, SEVO_PBPK_CONSTANTES)
+            dial_max = float(c_inh["dial_max_pct"])
+            mac_edad = calcular_mac_inhalatorio_mapleson(edad, f_nom)
             if "PBPK" in str(mod_pk):
-                defs = SEVO_PBPK_CONSTANTES["defaults_evento"]
+                defs = c_inh["defaults_evento"]
                 tramos = [
                     (
                         float(e["ini_min"]), float(e["fin_min"]),
-                        float(e.get("dial_pct") if e.get("dial_pct") is not None else e.get("tasa_ug_min", 0.0)),
+                        max(0.0, min(dial_max, float(e.get("dial_pct") if e.get("dial_pct") is not None else e.get("tasa_ug_min", 0.0)))),
                         float(e.get("fgf_lmin") if e.get("fgf_lmin") is not None else defs["fgf"]),
                         float(e.get("fr_rpm") if e.get("fr_rpm") is not None else defs["fr"]),
                         float(e.get("vt_ml") if e.get("vt_ml") is not None else defs["tv"]),
@@ -1153,29 +1189,36 @@ def simular_multi_api(
                     for e in eventos if float(e["ini_min"]) < float(e["fin_min"])
                 ]
                 in_a, et_a, ce_a, mac_a, _, info_f = simular_sevoflurano_pbpk_1f(
-                    t_arr, tramos, peso, altura, sexo, edad
+                    t_arr, tramos, peso, altura, sexo, edad, farmaco=f_nom
                 )
                 cp_dict[f_nom] = et_a
                 ce_dict[f_nom] = ce_a
                 ke0_dict[f_nom] = 1.0
-                insev_arr = in_a
-                mac_arr = mac_a
-                pbpk_info = info_f
+                ingas_por_farmaco[f_nom] = clean_arr(np.round(in_a, 3))
+                mac_por_farmaco[f_nom] = clean_arr(np.round(mac_a, 3))
+                pbpk_info_por_farmaco[f_nom] = info_f
+                if f_nom == "Sevoflurano" or mac_arr is None:
+                    insev_arr = in_a
+                    mac_arr = mac_a
+                    pbpk_info = info_f
             else:
                 k_s = resolver_ke0_sevo(ke0_str)
                 tramos = [
                     (
                         float(e["ini_min"]),
                         float(e["fin_min"]),
-                        float(e.get("dial_pct") if e.get("dial_pct") is not None else e.get("tasa_ug_min", 0.0)),
+                        max(0.0, float(e.get("dial_pct") if e.get("dial_pct") is not None else e.get("tasa_ug_min", 0.0))),
                     )
                     for e in eventos if float(e["ini_min"]) < float(e["fin_min"])
                 ]
                 et_a, ce_a = simular_sevoflurano_1f(t_arr, tramos, k_s)
+                mac_a = et_a / max(0.05, mac_edad)
                 cp_dict[f_nom] = et_a
                 ce_dict[f_nom] = ce_a
                 ke0_dict[f_nom] = 1.0 if k_s >= 0.0 else 0.0
-                mac_arr = et_a / max(0.05, mac_edad)
+                mac_por_farmaco[f_nom] = clean_arr(np.round(mac_a, 3))
+                if f_nom == "Sevoflurano" or mac_arr is None:
+                    mac_arr = mac_a
         else:
             k10, k12, k21, k13, k31, ke0, V1, V2, V3 = get_pk_params(
                 f_nom, mod_pk, ke0_str, peso, altura, sexo, edad
@@ -1207,14 +1250,14 @@ def simular_multi_api(
             ce_dict[f_nom] = np.clip(sol[:, 3], 0.0, None)
             ke0_dict[f_nom] = float(ke0)
 
-    # Opción A: Sevoflurano usa etSEV% (cp_dict) para interacciones, radar 2D, 3D y pEEG/NSRI;
+    # Opción A: inhalatorios usan etGAS% (cp_dict) para interacciones, radar 2D, 3D y pEEG/NSRI;
     # los fármacos IV usan Ce (ce_dict). cp_dict y ce_dict se devuelven intactos para PK.
     pd_dict = {
-        k: (cp_dict[k] if k == "Sevoflurano" and k in cp_dict else v)
+        k: (cp_dict[k] if es_inhalatorio(k) and k in cp_dict else v)
         for k, v in ce_dict.items()
     }
 
-    meta = MULTI_INTERACCIONES.get(interaccion)
+    meta = MULTI_INTERACCIONES.get(interaccion_norm)
     z_arr = np.full_like(t_arr, np.nan)
     isobolas_radar: Dict[str, Any] = {}
     superficie_3d: Dict[str, Any] = {}
@@ -1242,7 +1285,7 @@ def simular_multi_api(
 
         if fx in pd_dict and fy in pd_dict and (ff is None or ff in pd_dict):
             cz_arr = pd_dict[ff] if ff is not None else 0.0
-            z_arr = evaluar_interaccion_multi(interaccion, pd_dict[fx], pd_dict[fy], edad=edad, cz_fondo=cz_arr)
+            z_arr = evaluar_interaccion_multi(interaccion_norm, pd_dict[fx], pd_dict[fy], edad=edad, cz_fondo=cz_arr)
 
             max_x_obs = float(np.nanmax(pd_dict[fx])) if len(pd_dict[fx]) > 0 else 0.0
             max_y_obs = float(np.nanmax(pd_dict[fy])) if len(pd_dict[fy]) > 0 else 0.0
@@ -1251,12 +1294,12 @@ def simular_multi_api(
             y_grid = np.linspace(0.0, y_max, 80)
             cf_pt_raw = float(np.interp(t_eval_min, t_arr, pd_dict[ff])) if ff is not None else 0.0
             cf_pt = cf_pt_raw if np.isfinite(cf_pt_raw) else 0.0
-            x_hi, x_lo = calcular_isobolas_multi(interaccion, y_grid, edad=edad, cz_fondo=cf_pt)
+            x_hi, x_lo = calcular_isobolas_multi(interaccion_norm, y_grid, edad=edad, cz_fondo=cf_pt)
 
             nota_corte = ""
             if ff is not None:
-                if ff == "Sevoflurano":
-                    nota_corte = f"Corte en t={t_eval_min:.1f} min · etSEV = {cf_pt:.2f} %"
+                if es_inhalatorio(ff):
+                    nota_corte = f"Corte en t={t_eval_min:.1f} min · et{sigla_inhalatorio(ff)} = {cf_pt:.2f} %"
                 else:
                     u_f = MULTI_FARMACOS_META.get(ff, {}).get("unidad", "")
                     nota_corte = f"Corte en t={t_eval_min:.1f} min · {ff} Ce = {cf_pt:.2f} {u_f}"
@@ -1284,7 +1327,7 @@ def simular_multi_api(
                 x_lin = np.linspace(0.0, x_max, res_3d)
                 y_lin = np.linspace(0.0, y_max, res_3d)
                 X_g, Y_g = np.meshgrid(x_lin, y_lin)
-                Z_g = evaluar_interaccion_multi(interaccion, X_g, Y_g, edad=edad, cz_fondo=0.0)
+                Z_g = evaluar_interaccion_multi(interaccion_norm, X_g, Y_g, edad=edad, cz_fondo=0.0)
 
                 x_hi_3d = np.where((x_hi >= 0.0) & (x_hi <= x_max), x_hi, np.nan)
                 x_lo_3d = np.where((x_lo >= 0.0) & (x_lo <= x_max), x_lo, np.nan)
@@ -1315,11 +1358,11 @@ def simular_multi_api(
             else:
                 max_f_obs = float(np.nanmax(pd_dict[ff])) if len(pd_dict[ff]) > 0 else 0.0
                 z_max_3d = max(float(meta.get("flim") or 5.0), max_f_obs * 1.15)
-                res_tri = 18 if "Wang 2026" in interaccion else 24
+                res_tri = 18 if "Wang 2026" in interaccion_norm else 24
                 x_lin = np.linspace(0.0, x_max, res_tri)
                 y_lin = np.linspace(0.0, y_max, res_tri)
                 X_g, Y_g = np.meshgrid(x_lin, y_lin)
-                z_hi_m, z_lo_m = calcular_isoplanos_3d_triple(interaccion, X_g, Y_g, z_lim=z_max_3d)
+                z_hi_m, z_lo_m = calcular_isoplanos_3d_triple(interaccion_norm, X_g, Y_g, z_lim=z_max_3d)
 
                 superficie_3d = {
                     "es_triple": True,
@@ -1362,7 +1405,10 @@ def simular_multi_api(
         "insev": clean_arr(np.round(insev_arr, 3)) if insev_arr is not None else None,
         "mac": clean_arr(np.round(mac_arr, 3)) if mac_arr is not None else None,
         "pbpk_info": pbpk_info,
-        "interaccion": interaccion,
+        "ingas_por_farmaco": ingas_por_farmaco,
+        "mac_por_farmaco": mac_por_farmaco,
+        "pbpk_info_por_farmaco": pbpk_info_por_farmaco,
+        "interaccion": interaccion_norm,
         "meta_interaccion": meta_interaccion,
         "z_tiempo": clean_arr(np.round(z_arr, 2)),
         "isobolas_radar": isobolas_radar,
