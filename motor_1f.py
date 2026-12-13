@@ -957,7 +957,7 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
     # --- 1. Modelos PD directos (Fentanilo, Remifentanilo, Propofol) ---
     if nm == 'SEF (Scott 1985)':
         return FM.hill(ce_s, 6.9, 4.9, 19.2, 5.1)
-    if nm == 'SEF (Scott 1987)':
+    if nm in ('SEF (Scott 1987)', 'SEF (Scott 1987 / Edad)'):
         return FM.hill(ce_s, np.maximum(0.1, 11.4 - 0.0675 * edad), 4.3, 18.9, 5.9)
     if nm == 'SEF (Scott 1991)':
         return FM.hill(ce_s, 8.1, 6.2, 25.0, 8.2)
@@ -977,7 +977,7 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
         return 15.1 * (1.0 - (ce_s / (3.15 + ce_s)))
     if nm == 'PaCO2 (Mildh 2001)':
         return 40.503 + (3.915 * ce_s)
-    if nm == 'SEF (Minto 1997)':
+    if nm in ('SEF (Minto 1997)', 'SEF (Minto 1997 / Edad)'):
         return FM.hill(ce_s, np.maximum(0.1, 13.1 - 0.148 * (edad - 40.0)), 2.44, 20.0, 5.5)
     if nm == 'SEF (Egan 1996)':
         return FM.hill(ce_s, 19.9, 4.3, 19.0, 5.2)
@@ -991,9 +991,9 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
         return FM.herd_2008_sedacion(ce_s)
     if nm == 'Probabilidad de llegar al despertar (Herd 2008)':
         return FM.herd_2008_prob_despertar(ce_s)
-    if nm == 'Probabilidad LOC ajustada por Edad (Schnider 1999)':
+    if nm in ('Probabilidad LOC ajustada por Edad (Schnider 1999)', 'Probabilidad LOC (Schnider 1999 / Edad)'):
         return FM.schnider_1999_loc_prob(ce_s, edad, as_percent=True)
-    if nm == 'EEG Bifásico CUP ajustado por Edad (Schnider 1999)':
+    if nm in ('EEG Bifásico CUP ajustado por Edad (Schnider 1999)', 'EEG Bifásico CUP (Schnider 1999 / Edad)'):
         return FM.schnider_1999_cup_eeg(ce_s, edad)
     if nm == 'Supresión Índice AEP (%) (White 1999)':
         return FM.white_1999_aep_supresion(ce_s, as_percent=True)
@@ -1007,14 +1007,28 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
         return FM.coppens_2011_bis(ce_s, 'Absalom')
     if nm == 'BIS (Coppens-Schuttler 2011)':
         return FM.coppens_2011_bis(ce_s, 'Schuttler')
-    if nm in ('BIS (Eleveld 2018)', 'BIS con delay (Eleveld 2018)'):
+    if nm in ('BIS (Eleveld 2018)', 'BIS con delay (Eleveld 2018)', 'BIS (Eleveld 2018 / Edad)', 'BIS con delay (Eleveld 2018 / Edad)'):
         return FM.eleveld_2018_bis(ce_s, edad)
 
-    # --- 2. Sevoflurano monoterapia (Opción A: evaluado sobre etSEV% = cp_s) ---
+    # --- 2. Inhalatorios monoterapia (evaluados sobre Ce = ce_s) ---
     if nm == 'BIS (Olofsen 1999)':
-        return FM.hill(cp_s, 1.14, 4.5, 94.5, 22.8)
+        return FM.olofsen_1999_eeg(ce_s, farmaco, 'BIS')
     if nm == 'SEF (Olofsen 1999)':
-        return FM.hill(cp_s, 1.37, 6.3, 23.9, 9.6)
+        return FM.olofsen_1999_eeg(ce_s, farmaco, 'SEF')
+    if nm == 'SEF95 (Rehberg 1999)':
+        return FM.rehberg_1999_sef95(ce_s, farmaco)
+    if nm in ('BIS (Kreuer 2009 / Edad)', 'BIS (Kreuer 2009)'):
+        return FM.kreuer_2009_eeg(ce_s, edad, farmaco, 'BIS')
+    if nm in ('Narcotrend (Kreuer 2009 / Edad)', 'Narcotrend (Kreuer 2009)'):
+        return FM.kreuer_2009_eeg(ce_s, edad, farmaco, 'NCT')
+
+    # --- 3. Propofol y Sevoflurano monoterapia (Kuizenga et al. 2019 — Tablas 2 y 3, sobre Ce) ---
+    if nm == 'PSI-2 (Kuizenga 2019)':
+        return FM.kuizenga_2019_prob(ce_s, farmaco, 'PSI', 0.0)
+    if nm == 'Pérdida de la Conciencia (Kuizenga 2019)':
+        return FM.kuizenga_2019_nrcn_prob(ce_s, farmaco, as_percent=True)
+    if nm == 'Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)':
+        return FM.kuizenga_2019_tots_prob(ce_s, farmaco, as_percent=True)
 
     # Fallback: modelos directos de Ketamina
     usa_cp = ('Abuhelwa' in nm or 'Schüttler 1987' in nm)
