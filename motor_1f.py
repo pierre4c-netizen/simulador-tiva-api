@@ -430,13 +430,13 @@ class IsobolasDispatcher:
                 is_prop = 'Propofol' in iso_v
                 is_waking = '≥ 2' in iso_v or '≥ 4' in iso_v
                 if is_prop:
-                    if '≤ 3' in iso_v: ec_s, ec_r, alp, n, lbl = 1.8, 12.5, 5.1, 5.8, 'MOAA/S ≤ 3'
-                    elif '≥ 4' in iso_v: ec_s, ec_r, alp, n, lbl = 1.8, 12.5, 5.1, 5.8, 'MOAA/S ≥ 4'
+                    if '≤ 3' in iso_v: ec_s, ec_r, alp, n, lbl = 1.8, 12.5, 5.1, 3.76, 'MOAA/S ≤ 3'
+                    elif '≥ 4' in iso_v: ec_s, ec_r, alp, n, lbl = 1.8, 12.5, 5.1, 3.76, 'MOAA/S ≥ 4'
                     elif 'Laringoscopia' in iso_v: ec_s, ec_r, alp, n, lbl = 5.60, 48.9, 33.2, 2.2, 'Laringoscopia'
-                    elif 'Mecanico' in iso_v: ec_s, ec_r, alp, n, lbl = 4.16, 8.84, 8.2, 8.3, 'Tol. Mecánico'
-                    elif 'Electrico' in iso_v: ec_s, ec_r, alp, n, lbl = 4.56, 21.3, 14.7, 6.0, 'Tol. Eléctrico'
+                    elif 'Mecanico' in iso_v: ec_s, ec_r, alp, n, lbl = 4.16, 8.84, 8.2, 8.34, 'Tol. Mecánico'
+                    elif 'Electrico' in iso_v: ec_s, ec_r, alp, n, lbl = 4.57, 21.3, 14.7, 6.0, 'Tol. Eléctrico'
                     elif '≤ 1' in iso_v: ec_s, ec_r, alp, n, lbl = 2.2, 33.1, 3.6, 5.0, 'MOAA/S ≤ 1'
-                    else: ec_s, ec_r, alp, n, lbl = 1.3, 10.5, 2.8, 3.5, 'MOAA/S ≥ 2'
+                    else: ec_s, ec_r, alp, n, lbl = 2.2, 33.1, 3.6, 5.0, 'MOAA/S ≥ 2'
                 else:
                     if 'mecanico' in iso_v.lower(): ec_s, ec_r, alp, n, lbl = 0.89, 1.2, 0.8, 3.1, 'Tol. Mecánico'
                     elif '≥ 2' in iso_v: ec_s, ec_r, alp, n, lbl = 0.78, 50.2, 12.4, 4.4, 'MOAA/S ≥ 2'
@@ -689,13 +689,13 @@ class IsobolasDispatcher:
 
             elif 'Kern 2004' in iso_v or 'Johnson' in iso_v:
                 is_waking = '≥ 2' in iso_v or '≥ 4' in iso_v
-                if '≤ 3' in iso_v: ec_p, ec_r, alp, n, lbl = 1.8, 12.5, 5.1, 5.8, 'MOAA/S ≤ 3'
-                elif '≥ 4' in iso_v: ec_p, ec_r, alp, n, lbl = 1.8, 12.5, 5.1, 5.8, 'MOAA/S ≥ 4'
+                if '≤ 3' in iso_v: ec_p, ec_r, alp, n, lbl = 1.8, 12.5, 5.1, 3.76, 'MOAA/S ≤ 3'
+                elif '≥ 4' in iso_v: ec_p, ec_r, alp, n, lbl = 1.8, 12.5, 5.1, 3.76, 'MOAA/S ≥ 4'
                 elif 'Laringoscopia' in iso_v: ec_p, ec_r, alp, n, lbl = 5.60, 48.9, 33.2, 2.2, 'Laringoscopia'
-                elif 'Mecanico' in iso_v: ec_p, ec_r, alp, n, lbl = 4.16, 8.84, 8.2, 8.3, 'Tol. Mecánico'
-                elif 'Electrico' in iso_v: ec_p, ec_r, alp, n, lbl = 4.56, 21.3, 14.7, 6.0, 'Tol. Eléctrico'
+                elif 'Mecanico' in iso_v: ec_p, ec_r, alp, n, lbl = 4.16, 8.84, 8.2, 8.34, 'Tol. Mecánico'
+                elif 'Electrico' in iso_v: ec_p, ec_r, alp, n, lbl = 4.57, 21.3, 14.7, 6.0, 'Tol. Eléctrico'
                 elif '≤ 1' in iso_v: ec_p, ec_r, alp, n, lbl = 2.2, 33.1, 3.6, 5.0, 'MOAA/S ≤ 1'
-                else: ec_p, ec_r, alp, n, lbl = 1.3, 10.5, 2.8, 3.5, 'MOAA/S ≥ 2'
+                else: ec_p, ec_r, alp, n, lbl = 2.2, 33.1, 3.6, 5.0, 'MOAA/S ≥ 2'
 
                 K50 = 1.0
                 K95 = (5.0 / 95.0)**(1.0 / n) if is_waking else (95.0 / 5.0)**(1.0 / n)
@@ -1164,13 +1164,13 @@ def calcular_superficie_3d_1f(
             else: ec_s, ec_r, al, n, inv = 0.78, 50.2, 12.4, 4.4, ('≥ 2' in ep)
             Z = FM.greco_prob(X, Y, ec_s, ec_r, al, n, invert=inv, as_percent=True)
         elif 'Johnson 2008' in ep:
-            ec_p, ec_r, al, n, inv = (1.3, 10.5, 2.8, 3.5, True) if '≥ 2' in ep else (2.2, 33.1, 3.6, 5.0, False)
+            ec_p, ec_r, al, n, inv = 2.2, 33.1, 3.6, 5.0, ('≥ 2' in ep)
             Z = FM.greco_prob(X, Y, ec_p, ec_r, al, n, invert=inv, as_percent=True)
         elif 'Kern 2004' in ep:
-            if 'Electrico' in ep or 'Eléctrico' in ep: ec_p, ec_r, al, n, inv = 4.56, 21.3, 14.7, 6.0, False
-            elif 'Mecanico' in ep or 'Mecánico' in ep: ec_p, ec_r, al, n, inv = 4.16, 8.84, 8.2, 8.3, False
+            if 'Electrico' in ep or 'Eléctrico' in ep: ec_p, ec_r, al, n, inv = 4.57, 21.3, 14.7, 6.0, False
+            elif 'Mecanico' in ep or 'Mecánico' in ep: ec_p, ec_r, al, n, inv = 4.16, 8.84, 8.2, 8.34, False
             elif 'Laringoscopia' in ep: ec_p, ec_r, al, n, inv = 5.60, 48.9, 33.2, 2.2, False
-            else: ec_p, ec_r, al, n, inv = 1.8, 12.5, 5.1, 5.8, ('≥ 4' in ep)
+            else: ec_p, ec_r, al, n, inv = 1.8, 12.5, 5.1, 3.76, ('≥ 4' in ep)
             Z = FM.greco_prob(X, Y, ec_p, ec_r, al, n, invert=inv, as_percent=True)
         elif 'Manyam 2007' in ep:
             Z = FM.greco_prob(X, Y, 2.37, 38.02, 0.52, 1.12, invert=True, as_percent=True)
@@ -1211,13 +1211,13 @@ def calcular_superficie_3d_1f(
         elif 'Kuizenga 2019' in ep:
             Z = FM.kuizenga_2019_prop_principal_prob(X, Y)
         elif 'Johnson 2008' in ep:
-            ec_p, ec_r, al, n, inv = (1.3, 10.5, 2.8, 3.5, True) if '≥ 2' in ep else (2.2, 33.1, 3.6, 5.0, False)
+            ec_p, ec_r, al, n, inv = 2.2, 33.1, 3.6, 5.0, ('≥ 2' in ep)
             Z = FM.greco_prop_principal_prob(X, Y, ec_r, ec_p, al, n, invert=inv, as_percent=True)
         elif 'Kern 2004' in ep:
-            if 'Electrico' in ep or 'Eléctrico' in ep: ec_p, ec_r, al, n, inv = 4.56, 21.3, 14.7, 6.0, False
-            elif 'Mecanico' in ep or 'Mecánico' in ep: ec_p, ec_r, al, n, inv = 4.16, 8.84, 8.2, 8.3, False
+            if 'Electrico' in ep or 'Eléctrico' in ep: ec_p, ec_r, al, n, inv = 4.57, 21.3, 14.7, 6.0, False
+            elif 'Mecanico' in ep or 'Mecánico' in ep: ec_p, ec_r, al, n, inv = 4.16, 8.84, 8.2, 8.34, False
             elif 'Laringoscopia' in ep: ec_p, ec_r, al, n, inv = 5.60, 48.9, 33.2, 2.2, False
-            else: ec_p, ec_r, al, n, inv = 1.8, 12.5, 5.1, 5.8, ('≥ 4' in ep)
+            else: ec_p, ec_r, al, n, inv = 1.8, 12.5, 5.1, 3.76, ('≥ 4' in ep)
             Z = FM.greco_prop_principal_prob(X, Y, ec_r, ec_p, al, n, invert=inv, as_percent=True)
         elif 'Shen 2026' in ep:
             Z = FM.shen_2026_prop_principal_prob(X, Y, True)
