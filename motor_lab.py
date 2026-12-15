@@ -760,12 +760,12 @@ def evaluar_isobola_nd(iso_v, farmaco, ce_arr, edad_arr, co_arr, salidas_iso_req
             is_prop = 'Propofol' in iso_v
             is_wak = ('≥ 2' in iso_v or '≥ 4' in iso_v)
             if is_prop:
-                if '≤ 3' in iso_v or '≥ 4' in iso_v: ec_s, ec_r, alp, n = 1.8, 12.5, 5.1, 5.8
+                if '≤ 3' in iso_v or '≥ 4' in iso_v: ec_s, ec_r, alp, n = 1.8, 12.5, 5.1, 3.76
                 elif 'Laringoscopia' in iso_v:       ec_s, ec_r, alp, n = 5.60, 48.9, 33.2, 2.2
-                elif 'Mecanico' in iso_v:            ec_s, ec_r, alp, n = 4.16, 8.84, 8.2, 8.3
-                elif 'Electrico' in iso_v:           ec_s, ec_r, alp, n = 4.56, 21.3, 14.7, 6.0
+                elif 'Mecanico' in iso_v:            ec_s, ec_r, alp, n = 4.16, 8.84, 8.2, 8.34
+                elif 'Electrico' in iso_v:           ec_s, ec_r, alp, n = 4.57, 21.3, 14.7, 6.0
                 elif '≤ 1' in iso_v:                 ec_s, ec_r, alp, n = 2.2, 33.1, 3.6, 5.0
-                else:                                ec_s, ec_r, alp, n = 1.3, 10.5, 2.8, 3.5
+                else:                                ec_s, ec_r, alp, n = 2.2, 33.1, 3.6, 5.0
             else:
                 if 'mecanico' in iso_v.lower():      ec_s, ec_r, alp, n = 0.89, 1.2, 0.8, 3.1
                 else:                                ec_s, ec_r, alp, n = 0.78, 50.2, 12.4, 4.4
@@ -906,12 +906,12 @@ def evaluar_isobola_nd(iso_v, farmaco, ce_arr, edad_arr, co_arr, salidas_iso_req
                 surf = FM.kuizenga_2019_prop_principal_prob(co, ce)
         elif 'Kern 2004' in iso_v or 'Johnson' in iso_v:
             is_wak = ('≥ 2' in iso_v or '≥ 4' in iso_v)
-            if '≤ 3' in iso_v or '≥ 4' in iso_v: ec_p, ec_r, alp, n = 1.8, 12.5, 5.1, 5.8
+            if '≤ 3' in iso_v or '≥ 4' in iso_v: ec_p, ec_r, alp, n = 1.8, 12.5, 5.1, 3.76
             elif 'Laringoscopia' in iso_v:       ec_p, ec_r, alp, n = 5.60, 48.9, 33.2, 2.2
-            elif 'Mecanico' in iso_v:            ec_p, ec_r, alp, n = 4.16, 8.84, 8.2, 8.3
-            elif 'Electrico' in iso_v:           ec_p, ec_r, alp, n = 4.56, 21.3, 14.7, 6.0
+            elif 'Mecanico' in iso_v:            ec_p, ec_r, alp, n = 4.16, 8.84, 8.2, 8.34
+            elif 'Electrico' in iso_v:           ec_p, ec_r, alp, n = 4.57, 21.3, 14.7, 6.0
             elif '≤ 1' in iso_v:                 ec_p, ec_r, alp, n = 2.2, 33.1, 3.6, 5.0
-            else:                                ec_p, ec_r, alp, n = 1.3, 10.5, 2.8, 3.5
+            else:                                ec_p, ec_r, alp, n = 2.2, 33.1, 3.6, 5.0
             if necesita_req:
                 k95 = (5.0 / 95.0)**(1.0 / n) if is_wak else (95.0 / 5.0)**(1.0 / n)
                 x95 = FM.greco_prop_principal_iso_co(ce, ec_r, ec_p, alp, n, 0.95, is_wak)
