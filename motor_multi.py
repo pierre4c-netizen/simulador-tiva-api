@@ -622,17 +622,15 @@ def _greco_params_multi(nombre_inter: str):
     if 'Manyam 2007' in nombre_inter:
         return 2.37, 38.02, 0.52, 1.12, True
     if 'Johnson 2008' in nombre_inter:
-        if '≥ 2' in nombre_inter:
-            return 1.3, 10.5, 2.8, 3.5, True
-        return 2.2, 33.1, 3.6, 5.0, False
-    # Kern 2004 (Propofol + Remifentanilo)
+        return 2.2, 33.1, 3.6, 5.0, ('≥ 2' in nombre_inter)
+    # Kern 2004 (Propofol + Remifentanilo; ecuaciones p. 1377)
     if 'Laringoscopia' in nombre_inter:
         return 5.60, 48.9, 33.2, 2.2, False
     if 'Mecánico' in nombre_inter or 'Mecanico' in nombre_inter:
-        return 4.16, 8.84, 8.2, 8.3, False
+        return 4.16, 8.84, 8.2, 8.34, False
     if 'Eléctrico' in nombre_inter or 'Electrico' in nombre_inter:
-        return 4.56, 21.3, 14.7, 6.0, False
-    return 1.8, 12.5, 5.1, 5.8, ('≥ 4' in nombre_inter)
+        return 4.57, 21.3, 14.7, 6.0, False
+    return 1.8, 12.5, 5.1, 3.76, ('≥ 4' in nombre_inter)
 
 
 def _jonkman_remi_iso_ket_vec(ce_remi_arr: np.ndarray, target_prob: float) -> np.ndarray:
