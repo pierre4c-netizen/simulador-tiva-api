@@ -957,7 +957,7 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
     # --- 1. Modelos PD directos (Fentanilo, Remifentanilo, Propofol) ---
     if nm == 'SEF (Scott 1985)':
         return FM.hill(ce_s, 6.9, 4.9, 19.2, 5.1)
-    if nm in ('SEF (Scott 1987)', 'SEF (Scott 1987 / Edad)'):
+    if nm == 'SEF (Scott 1987 / Edad)':
         return FM.hill(ce_s, np.maximum(0.1, 11.4 - 0.0675 * edad), 4.3, 18.9, 5.9)
     if nm == 'SEF (Scott 1991)':
         return FM.hill(ce_s, 8.1, 6.2, 25.0, 8.2)
@@ -965,19 +965,18 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
         return FM.hill(ce_s, 0.63, 2.24, 0.0, 100.0)
     if nm == 'Poder Theta (Balanza 2022)':
         return (ce_s - 5.5) / 0.55
-    if nm == 'IVM (Balanza 2022)':
-        return np.clip(-1.62 * ((ce_s - 5.5) / 0.55) + 83.8, 0.0, 100.0)
-    if nm in ('LOC (Balanza 2022)', 'Pérdida Conciencia (Balanza 2022)'):
-        return 100.0 / (1.0 + np.exp(np.clip(-(2.6 - 0.1508 * ((ce_s - 5.5) / 0.55)), -50.0, 50.0)))
-    if nm == 'Depresión VM (%) (Mildh 2001)':
-        return 100.0 * (ce_s / (5.49 + ce_s))
+    if nm == 'Tiempo de Reaccion Auditivo (Balanza 2022)':
+        theta_balanza = (ce_s - 5.5) / 0.55
+        return 1250.0 + 30.11 * theta_balanza
+    if nm == 'Ventilacion Minuto Relativa (Mildh 2001)':
+        return 100.0 * (1.0 - (ce_s / (5.49 + ce_s)))
     if nm == 'VM (Mildh 2001)':
         return 9.9 * (1.0 - (ce_s / (5.49 + ce_s)))
     if nm == 'FR (Mildh 2001)':
         return 15.1 * (1.0 - (ce_s / (3.15 + ce_s)))
     if nm == 'PaCO2 (Mildh 2001)':
         return 40.503 + (3.915 * ce_s)
-    if nm in ('SEF (Minto 1997)', 'SEF (Minto 1997 / Edad)'):
+    if nm == 'SEF (Minto 1997 / Edad)':
         return FM.hill(ce_s, np.maximum(0.1, 13.1 - 0.148 * (edad - 40.0)), 2.44, 20.0, 5.5)
     if nm == 'SEF (Egan 1996)':
         return FM.hill(ce_s, 19.9, 4.3, 19.0, 5.2)
@@ -991,12 +990,12 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
         return FM.herd_2008_sedacion(ce_s)
     if nm == 'Probabilidad de llegar al despertar (Herd 2008)':
         return FM.herd_2008_prob_despertar(ce_s)
-    if nm in ('Probabilidad LOC ajustada por Edad (Schnider 1999)', 'Probabilidad LOC (Schnider 1999 / Edad)'):
+    if nm == 'Probabilidad LOC (Schnider 1999 / Edad)':
         return FM.schnider_1999_loc_prob(ce_s, edad, as_percent=True)
-    if nm in ('EEG Bifásico CUP ajustado por Edad (Schnider 1999)', 'EEG Bifásico CUP (Schnider 1999 / Edad)'):
+    if nm == 'EEG Bifásico CUP (Schnider 1999 / Edad)':
         return FM.schnider_1999_cup_eeg(ce_s, edad)
-    if nm == 'Supresión Índice AEP (%) (White 1999)':
-        return FM.white_1999_aep_supresion(ce_s, as_percent=True)
+    if nm == 'Indice AEP Relativo (White 1999)':
+        return 100.0 - FM.white_1999_aep_supresion(ce_s, as_percent=True)
     if nm == 'Probabilidad de Despertar Temprano (White 1999)':
         return FM.white_1999_prob_despertar(ce_s, as_percent=True)
     if nm == 'BIS (Coppens 2011)':
@@ -1007,7 +1006,7 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
         return FM.coppens_2011_bis(ce_s, 'Absalom')
     if nm == 'BIS (Coppens-Schuttler 2011)':
         return FM.coppens_2011_bis(ce_s, 'Schuttler')
-    if nm in ('BIS (Eleveld 2018)', 'BIS con delay (Eleveld 2018)', 'BIS (Eleveld 2018 / Edad)', 'BIS con delay (Eleveld 2018 / Edad)'):
+    if nm in ('BIS (Eleveld 2018 / Edad)', 'BIS con delay (Eleveld 2018 / Edad)'):
         return FM.eleveld_2018_bis(ce_s, edad)
 
     # --- 2. Inhalatorios monoterapia (evaluados sobre Ce = ce_s) ---
@@ -1017,9 +1016,9 @@ def evaluar_modelo_pd(nombre_pd: str, farmaco: str, ce, cp, edad):
         return FM.olofsen_1999_eeg(ce_s, farmaco, 'SEF')
     if nm == 'SEF95 (Rehberg 1999)':
         return FM.rehberg_1999_sef95(ce_s, farmaco)
-    if nm in ('BIS (Kreuer 2009 / Edad)', 'BIS (Kreuer 2009)'):
+    if nm == 'BIS (Kreuer 2009 / Edad)':
         return FM.kreuer_2009_eeg(ce_s, edad, farmaco, 'BIS')
-    if nm in ('Narcotrend (Kreuer 2009 / Edad)', 'Narcotrend (Kreuer 2009)'):
+    if nm == 'Narcotrend (Kreuer 2009 / Edad)':
         return FM.kreuer_2009_eeg(ce_s, edad, farmaco, 'NCT')
 
     # --- 3. Propofol y Sevoflurano monoterapia (Kuizenga et al. 2019 — Tablas 2 y 3, sobre Ce) ---
