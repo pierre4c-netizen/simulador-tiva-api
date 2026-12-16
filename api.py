@@ -1,8 +1,8 @@
 # =====================================================================
-# api.py — FastAPI Backend Unificado de TIVA Flow (Render / GitHub)
-# 100% retrocompatible con TIVA Flow Flutter (Google Play Store) en /simular
-# + Soporte completo 7 fármacos (incl. Sevoflurano, Isoflurano y Desflurano PBPK),
-#   /catalogo, /simular-multi (67 interacciones + pEEG/NSRI) y /laboratorio
+# api.py — FastAPI Backend Unificado de TIVA Flow v2.2.0 (Render / GitHub)
+# Contrato 100% canónico (sin llaves legacy) concordante con Notebook y Flutter
+# Soporte completo 7 fármacos (IV + Sevoflurano, Isoflurano y Desflurano PBPK),
+# /catalogo (con categorias_ui_1f), /simular, /simular-multi (67 interacciones + pEEG/NSRI) y /laboratorio
 # =====================================================================
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +20,7 @@ from catalogos import (
     es_inhalatorio,
     calcular_mac_inhalatorio_mapleson,
     calcular_mac_sevo_mapleson,
+    obtener_todas_categorias_ui_1f,
 )
 from farmaco_math import FarmacoMatematica, get_pk_params, clean_arr
 from sevo_pbpk import (
@@ -37,37 +38,6 @@ def _to_dict(obj) -> Dict[str, Any]:
     return obj.model_dump() if hasattr(obj, "model_dump") else obj.dict()
 
 
-_ALIAS_MODELO_CANONICO = {
-    "SEF (Scott 1987 / Edad)": "SEF (Scott 1987)",
-    "SEF (Minto 1997 / Edad)": "SEF (Minto 1997)",
-    "Probabilidad LOC (Schnider 1999 / Edad)": "Probabilidad LOC ajustada por Edad (Schnider 1999)",
-    "EEG Bifásico CUP (Schnider 1999 / Edad)": "EEG Bifásico CUP ajustado por Edad (Schnider 1999)",
-    "BIS (Eleveld 2018 / Edad)": "BIS (Eleveld 2018)",
-    "BIS con delay (Eleveld 2018 / Edad)": "BIS con delay (Eleveld 2018)",
-    "LOC (Smith 1994 / Edad)": "LOC (Smith 1994)",
-    "Propofol LOC (Smith 1994 / Edad)": "Propofol LOC (Smith 1994)",
-    "Fentanilo LOC (Smith 1994 / Edad)": "Fentanilo LOC (Smith 1994)",
-    "Propofol + Fentanilo — LOC (Smith 1994 / Edad)": "Propofol + Fentanilo — LOC (Smith 1994)",
-    "BIS (Kreuer 2009)": "BIS (Kreuer 2009 / Edad)",
-    "Narcotrend (Kreuer 2009)": "Narcotrend (Kreuer 2009 / Edad)",
-}
-
-
-def _normalizar_nombre_modelo(nombre: Optional[str]) -> Optional[str]:
-    if not isinstance(nombre, str):
-        return nombre
-    if nombre.startswith("PD: "):
-        base = nombre[4:]
-        return "PD: " + _ALIAS_MODELO_CANONICO.get(base, base)
-    return _ALIAS_MODELO_CANONICO.get(nombre, nombre)
-
-
-def _normalizar_modelo_pk(modelo_pk: str) -> str:
-    if modelo_pk == "Ross-Minto 2008 (Pediátrico / Peso Corporal Total y Edad)":
-        return "Ross-Minto 2008 (Pediátrico / Híbrido)"
-    return modelo_pk
-
-
 def _clean_nd(obj, decimals: int = 4):
     """Convierte arreglos NumPy N-D a listas JSON seguras (NaN/Inf/None -> None)."""
     if obj is None:
@@ -79,7 +49,7 @@ def _clean_nd(obj, decimals: int = 4):
     return [_clean_nd(sub, decimals) for sub in arr]
 
 
-app = FastAPI(title="TIVA Flow API Motor Matemático", version="2.1.0")
+app = FastAPI(title="TIVA Flow API Motor Matemático", version="2.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -91,7 +61,7 @@ app.add_middleware(
 
 
 # =====================================================================
-# 1. ESQUEMAS DE ENTRADA (RETROCOMPATIBLES CON FLUTTER PLAY STORE)
+# 1. ESQUEMAS DE ENTRADA (CONTRATO CANÓNICO v2.2.0)
 # =====================================================================
 class EventoTIVA(BaseModel):
     tipo: str
@@ -170,13 +140,15 @@ class PeticionLaboratorio(BaseModel):
 # =====================================================================
 @app.get("/")
 def health():
-    return {"status": "ok", "service": "TIVA Flow API", "version": "2.1.0"}
+    return {"status": "ok", "service": "TIVA Flow API", "version": "2.2.0"}
 
 
 @app.get("/catalogo")
-def obtener_catalogo() -> Dict[str, Any]:
+def obtener_catalogo(edad_anos: float = 40.0, peso_kg: float = 70.0) -> Dict[str, Any]:
     return {
+        "version": "2.2.0",
         "farmacos": CATALOGO_FARMACOS,
+        "categorias_ui_1f": obtener_todas_categorias_ui_1f(edad=edad_anos, peso=peso_kg),
         "rangos_clinicos": RANGOS_CLINICOS,
         "pd_config": PD_CONFIG,
         "multi_interacciones": list(MULTI_INTERACCIONES.keys()),
@@ -187,7 +159,7 @@ def obtener_catalogo() -> Dict[str, Any]:
 
 
 # =====================================================================
-# 3. ENDPOINT PRINCIPAL /simular (100% RETROCOMPATIBLE + 5 FÁRMACOS)
+# 3. ENDPOINT PRINCIPAL /simular (7 FÁRMACOS — CONTRATO CANÓNICO v2.2.0)
 # =====================================================================
 @app.post("/simular")
 def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
@@ -196,7 +168,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
     if farmaco not in CATALOGO_FARMACOS:
         raise HTTPException(status_code=400, detail=f"Fármaco no soportado: {farmaco}")
 
-    modelo_pk_norm = _normalizar_modelo_pk(datos.modelo_pk)
+    modelo_pk_norm = datos.modelo_pk
     max_evento_min = max([e.fin_min for e in datos.eventos]) if datos.eventos else 60
     minutos_totales = max(datos.minutos_simulacion, int(max_evento_min) + 60)
     t_sim = np.linspace(0.0, float(minutos_totales), (minutos_totales * 10) + 1)
@@ -207,8 +179,8 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
     proyeccion_stop = None
     sol_16 = None
 
-    iso_2d_norm = _normalizar_nombre_modelo(datos.isobolograma_2d) or "Ninguno"
-    modelo_3d_norm = _normalizar_nombre_modelo(datos.modelo_3d) or "Ninguna"
+    iso_2d_norm = datos.isobolograma_2d or "Ninguno"
+    modelo_3d_norm = datos.modelo_3d or "Ninguna"
 
     # --- A. SIMULACIÓN PK (IV vs Inhalatorios Estándar/PBPK: Sevo, Iso, Des) ---
     if es_inhalatorio(farmaco):
@@ -318,7 +290,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
     elif farmaco == "Remifentanilo":
         apnea = Ce >= 1.5
 
-    # --- C. MODELOS FARMACODINÁMICOS (PD PUROS + ALIAS LEGACY FLUTTER PLAY STORE) ---
+    # --- C. MODELOS FARMACODINÁMICOS (100% CANÓNICOS, SIN ALIAS LEGACY) ---
     pd_arrays: Dict[str, list] = {}
     cat_f = CATALOGO_FARMACOS[farmaco]
     modelos_pd_puros = []
@@ -329,40 +301,11 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
 
     for nm in modelos_pd_puros:
         arr = evaluar_modelo_pd(nm, farmaco, Ce, Cp, datos.edad_anos)
-        if nm in ("BIS con delay (Eleveld 2018)", "BIS con delay (Eleveld 2018 / Edad)"):
+        if nm == "BIS con delay (Eleveld 2018 / Edad)":
             delay_min = float(FM.eleveld_2018_bis_delay_min(datos.edad_anos))
             arr = np.interp(t_sim - delay_min, t_sim, arr, left=93.0)
         arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
         pd_arrays[nm] = np.round(arr, 2).tolist()
-
-    # Alias legacy exactos consumidos por la versión actual de Flutter en Google Play Store
-    if farmaco == "Fentanilo":
-        _alias_f = (
-            ("Frecuencia Borde Espectral (Scott 1985)", "SEF (Scott 1985)"),
-            ("Frecuencia Borde Espectral (Scott 1987)", "SEF (Scott 1987)"),
-            ("Frecuencia Borde Espectral (Scott 1991)", "SEF (Scott 1991)"),
-            ("Probabilidad EVA < 5 al aplicar 20N (Bae 2020)", "Probabilidad de VAS < 5 al aplicar 20 N (Bae 2020)"),
-            ("Indice Ventilacion Minuto (Balanza 2022)", "IVM (Balanza 2022)"),
-            ("Ventilacion Minuto (Mildh 2001)", "VM (Mildh 2001)"),
-            ("Frecuencia Respiratoria (Mildh 2001)", "FR (Mildh 2001)"),
-        )
-        for _dst, _src in _alias_f:
-            if _src in pd_arrays:
-                pd_arrays[_dst] = pd_arrays[_src]
-        pd_arrays["BIS (Jeleazcov 2008)"] = np.round(FM.jeleazcov_2008_bis(0.0, 0.0, Ce), 2).tolist()
-        pd_arrays["BIS (Wiczling 2016)"] = np.round(FM.wiczling_2016_bis(0.0, Ce), 2).tolist()
-        pd_arrays["BIS (Bienert 2020)"] = np.round(FM.bienert_2020_bis(0.0, Ce), 2).tolist()
-    elif farmaco == "Remifentanilo":
-        _alias_r = (
-            ("Frecuencia Borde Espectral (Minto 1997)", "SEF (Minto 1997)"),
-            ("Frecuencia Borde Espectral (Egan 1996)", "SEF (Egan 1996)"),
-            ("Frecuencia Borde Espectral (Eleveld 2017)", "SEF (Eleveld 2017)"),
-            ("Factor Tolerancia al Estimulo Mecanico (Abad 2022)", "Factor de Tolerancia al Estimulo Mecanico (Abad 2022)"),
-        )
-        for _dst, _src in _alias_r:
-            if _src in pd_arrays:
-                pd_arrays[_dst] = pd_arrays[_src]
-        pd_arrays["BIS (Jeleazcov 2008)"] = np.round(FM.jeleazcov_2008_bis(0.0, Ce, 0.0), 2).tolist()
 
     # --- D. ISÓBOLAS CLÁSICAS 2D (TODOS LOS 5 FÁRMACOS VIA IsobolasDispatcher) ---
     pico_pk = float(max(np.max(Cp), np.max(Ce))) if len(Cp) > 0 else 0.0
@@ -572,7 +515,7 @@ def calcular_simulacion_completa(datos: PeticionSimulacion) -> Dict[str, Any]:
 def calcular_simulacion_multi(datos: PeticionSimulacionMulti) -> Dict[str, Any]:
     cfg_dict = {
         k: {
-            "modelo_pk": _normalizar_modelo_pk(v.modelo_pk),
+            "modelo_pk": v.modelo_pk,
             "ke0_tpeak": v.ke0_tpeak,
             "eventos": [_to_dict(e) for e in v.eventos],
         }
@@ -584,7 +527,7 @@ def calcular_simulacion_multi(datos: PeticionSimulacionMulti) -> Dict[str, Any]:
         sexo=datos.sexo,
         edad=datos.edad_anos,
         farmacos_config=cfg_dict,
-        interaccion=_normalizar_nombre_modelo(datos.interaccion) or "Ninguno",
+        interaccion=datos.interaccion or "Ninguno",
         minutos_simulacion=datos.minutos_simulacion,
         t_eval_min=datos.t_eval_min,
     )
@@ -598,7 +541,7 @@ def calcular_laboratorio(datos: PeticionLaboratorio) -> Dict[str, Any]:
     if datos.farmaco not in CATALOGO_FARMACOS:
         raise HTTPException(status_code=400, detail=f"Fármaco no soportado: {datos.farmaco}")
 
-    modelo_pk_norm = _normalizar_modelo_pk(datos.modelo_pk)
+    modelo_pk_norm = datos.modelo_pk
     _c50_defaults = {
         "Sevoflurano": 1.8,
         "Isoflurano": 1.17,
@@ -606,10 +549,9 @@ def calcular_laboratorio(datos: PeticionLaboratorio) -> Dict[str, Any]:
         "Propofol": 1.68,
     }
     c50_default = _c50_defaults.get(datos.farmaco, 1.0)
-    pd_model_norm = _normalizar_nombre_modelo(datos.pd_model)
-    iso_model_norm = _normalizar_nombre_modelo(datos.iso_model)
-    salidas_map = [(s_orig, _normalizar_nombre_modelo(s_orig) or s_orig) for s_orig in datos.salidas]
-    salidas_norm = [s_n for _, s_n in salidas_map]
+    pd_model_norm = datos.pd_model
+    iso_model_norm = datos.iso_model
+    salidas_norm = list(datos.salidas)
     item = {
         "label": modelo_pk_norm,
         "tag": "",
@@ -639,9 +581,9 @@ def calcular_laboratorio(datos: PeticionLaboratorio) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=res["_error"])
 
     out_json = {}
-    for k_orig, k_norm in salidas_map:
-        if k_norm in res:
-            out_json[k_orig] = _clean_nd(res[k_norm], decimals=4)
+    for k_req in salidas_norm:
+        if k_req in res:
+            out_json[k_req] = _clean_nd(res[k_req], decimals=4)
     return {
         "salidas": out_json,
         "unidad_iso": res.get("_unit", ""),
