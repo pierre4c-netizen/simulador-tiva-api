@@ -1343,8 +1343,8 @@ def evaluar_escenario(
     ce_eval_delay = None
 
     necesita_bis_delay = any(
-        (s_req in ('PD: BIS con delay (Eleveld 2018)', 'PD: BIS con delay (Eleveld 2018 / Edad)'))
-        or (s_req == SALIDA_PD_MARCADA and pd_item in ('BIS con delay (Eleveld 2018)', 'BIS con delay (Eleveld 2018 / Edad)'))
+        (s_req == 'PD: BIS con delay (Eleveld 2018 / Edad)')
+        or (s_req == SALIDA_PD_MARCADA and pd_item == 'BIS con delay (Eleveld 2018 / Edad)')
         for s_req in salidas_req
     )
 
@@ -1869,13 +1869,13 @@ def evaluar_escenario(
 
     for s_req in salidas_req:
         if s_req == SALIDA_PD_MARCADA:
-            ce_pd_in = ce_eval_delay if (pd_item in ('BIS con delay (Eleveld 2018)', 'BIS con delay (Eleveld 2018 / Edad)') and ce_eval_delay is not None) else ce_eval
+            ce_pd_in = ce_eval_delay if (pd_item == 'BIS con delay (Eleveld 2018 / Edad)' and ce_eval_delay is not None) else ce_eval
             val_pd = _evaluar_pd_vectorizado(pd_item, farmaco, ce_pd_in, cp_eval, edad_eval) if pd_item else np.full_like(ce_eval, np.nan)
             if mask_inval_eval is not None:
                 val_pd = np.where(mask_inval_eval, np.nan, val_pd)
             out[s_req] = val_pd
         elif s_req.startswith('PD: '):
-            ce_pd_in = ce_eval_delay if (s_req in ('PD: BIS con delay (Eleveld 2018)', 'PD: BIS con delay (Eleveld 2018 / Edad)') and ce_eval_delay is not None) else ce_eval
+            ce_pd_in = ce_eval_delay if (s_req == 'PD: BIS con delay (Eleveld 2018 / Edad)' and ce_eval_delay is not None) else ce_eval
             val_pd = _evaluar_pd_vectorizado(s_req, farmaco, ce_pd_in, cp_eval, edad_eval)
             if mask_inval_eval is not None:
                 val_pd = np.where(mask_inval_eval, np.nan, val_pd)
