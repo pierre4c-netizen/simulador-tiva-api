@@ -1,6 +1,6 @@
 # =====================================================================
 # catalogos.py — Catálogos clínicos, rangos, constantes PBPK y MAC
-# Generado fielmente desde TIVA Flow (7 fármacos — v2.1.0, retrocompatible Play Store)
+# Generado fielmente desde TIVA Flow (7 fármacos — v2.2.0, 100% canónico sin llaves legacy)
 # =====================================================================
 # =====================================================================
 # CELDA 2: CATÁLOGO CENTRAL DE FÁRMACOS Y MODELOS (SINGLE SOURCE OF TRUTH)
@@ -10,17 +10,15 @@ COLOR_PD = '#8e24aa'
 
 PD_CONFIG = {
     'SEF (Scott 1985)': {'lbl': 'SEF (Hz)', 'ylim': (4, 27), 'invert': True},
-    'SEF (Scott 1987)': {'lbl': 'SEF (Hz)', 'ylim': (4, 27), 'invert': True},
+    'SEF (Scott 1987 / Edad)': {'lbl': 'SEF (Hz)', 'ylim': (4, 27), 'invert': True},
     'SEF (Scott 1991)': {'lbl': 'SEF (Hz)', 'ylim': (4, 27), 'invert': True},
     'SEF (Egan 1996)': {'lbl': 'SEF (Hz)', 'ylim': (4, 27), 'invert': True},
-    'SEF (Minto 1997)': {'lbl': 'SEF (Hz)', 'ylim': (4, 27), 'invert': True},
+    'SEF (Minto 1997 / Edad)': {'lbl': 'SEF (Hz)', 'ylim': (4, 27), 'invert': True},
     'SEF (Eleveld 2017)': {'lbl': 'SEF (Hz)', 'ylim': (4, 27), 'invert': True},
     'Probabilidad de VAS < 5 al aplicar 20 N (Bae 2020)': {'lbl': 'Probabilidad (%)', 'ylim': (-5, 105), 'invert': False},
     'Poder Theta (Balanza 2022)': {'lbl': 'Poder Theta (dB)', 'ylim': (-15, 15), 'invert': False},
-    'IVM (Balanza 2022)': {'lbl': 'IVM (%)', 'ylim': (-5, 105), 'invert': True},
-    'LOC (Balanza 2022)': {'lbl': 'Prob. Conciencia (%)', 'ylim': (-5, 105), 'invert': True},
-    'Pérdida Conciencia (Balanza 2022)': {'lbl': 'Prob. Conciencia (%)', 'ylim': (-5, 105), 'invert': True},
-    'Depresión VM (%) (Mildh 2001)': {'lbl': 'Depresión VM (%)', 'ylim': (-5, 105), 'invert': False},
+    'Tiempo de Reaccion Auditivo (Balanza 2022)': {'lbl': 'Tiempo de Reacción Auditivo (ms)', 'ylim': (800, 1800), 'invert': False},
+    'Ventilacion Minuto Relativa (Mildh 2001)': {'lbl': 'Ventilación Minuto Relativa (%)', 'ylim': (-5, 105), 'invert': True},
     'VM (Mildh 2001)': {'lbl': 'Vol. Minuto (L/min)', 'ylim': (0, 12), 'invert': True},
     'FR (Mildh 2001)': {'lbl': 'Frec. Resp (Resp/min)', 'ylim': (0, 18), 'invert': True},
     'PaCO2 (Mildh 2001)': {'lbl': 'PaCO2 (mmHg)', 'ylim': (35, 80), 'invert': False},
@@ -42,15 +40,15 @@ PD_CONFIG = {
     'BIS (Wiczling 2016)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     'BIS (Bienert 2020)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     # Propofol (Schnider 1999, White 1999, Coppens 2011 y Eleveld 2018)
-    'Probabilidad LOC ajustada por Edad (Schnider 1999)': {'lbl': 'Probabilidad LOC (%)', 'ylim': (-5, 105), 'invert': False},
-    'EEG Bifásico CUP ajustado por Edad (Schnider 1999)': {'lbl': 'CUP Propofol (u.a.)', 'ylim': (-0.3, 2.7), 'invert': False},
-    'Supresión Índice AEP (%) (White 1999)': {'lbl': 'Supresión AEP (%)', 'ylim': (-5, 105), 'invert': False},
+    'Probabilidad LOC (Schnider 1999 / Edad)': {'lbl': 'Probabilidad LOC (%)', 'ylim': (-5, 105), 'invert': False},
+    'EEG Bifásico CUP (Schnider 1999 / Edad)': {'lbl': 'CUP Propofol (u.a.)', 'ylim': (-0.3, 2.7), 'invert': False},
+    'Indice AEP Relativo (White 1999)': {'lbl': 'Índice AEP Relativo (%)', 'ylim': (-5, 105), 'invert': True},
     'Probabilidad de Despertar Temprano (White 1999)': {'lbl': 'Prob. Despertar (%)', 'ylim': (-5, 105), 'invert': True},
     'BIS (Coppens 2011)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     'BIS (Coppens-Kataria 2011)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     'BIS (Coppens-Absalom 2011)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     'BIS (Coppens-Schuttler 2011)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
-    'BIS (Eleveld 2018)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
+    'BIS (Eleveld 2018 / Edad)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True},
     'Prob. Tolerancia LMA ΔANI < 20% (Wang 2026)': {'lbl': 'Prob. Tol. LMA ΔANI < 20% (%)', 'ylim': (-5, 105), 'invert': False},
     'PTOL (Hannivoort 2016)': {'lbl': 'Prob. Tol. Laringoscopia PTOL (%)', 'ylim': (-5, 105), 'invert': False},
     'NSRI (Hannivoort 2016)': {'lbl': 'NSRI (0–100)', 'ylim': (-5, 105), 'invert': True},
@@ -97,7 +95,7 @@ PD_CONFIG = {
     'Tolerancia Laringoscopia (Kern 2004)': {'lbl': 'Prob. Tol. Laringoscopia (%)', 'ylim': (-5, 105), 'invert': False},
     'Tolerancia Estímulo Mecánico (Kern 2004)': {'lbl': 'Prob. Tol. Mecánica (%)', 'ylim': (-5, 105), 'invert': False},
     'Tolerancia Estímulo Eléctrico (Kern 2004)': {'lbl': 'Prob. Tol. Eléctrica (%)', 'ylim': (-5, 105), 'invert': False},
-    'LOC (Smith 1994)': {'lbl': 'Prob. LOC (%)', 'ylim': (-5, 105), 'invert': False},
+    'LOC (Smith 1994 / Edad)': {'lbl': 'Prob. LOC (%)', 'ylim': (-5, 105), 'invert': False},
     'No Movimiento (Smith 1994)': {'lbl': 'Prob. No Movimiento (%)', 'ylim': (-5, 105), 'invert': False},
     'No Movimiento (Kazama 1998)': {'lbl': 'Prob. No Movimiento (%)', 'ylim': (-5, 105), 'invert': False},
     'No ↑ PAS 15% (Kazama 1998)': {'lbl': 'Prob. No ↑ PAS 15% (%)', 'ylim': (-5, 105), 'invert': False},
@@ -112,7 +110,7 @@ PD_CONFIG = {
     'Tolerancia Estímulo Eléctrico (Coulter 2014)': {'lbl': 'Prob. Tol. Eléctrica (%)', 'ylim': (-5, 105), 'invert': False},
     'Tolerancia Nocicepción Visceral (Shen 2026)': {'lbl': 'Prob. No Movimiento (%)', 'ylim': (-5, 105), 'invert': False},
     'Conservación Ventilación Minuto (Jonkman 2018)': {'lbl': 'Ventilación Preservada (%)', 'ylim': (-5, 105), 'invert': True},
-    'BIS con delay (Eleveld 2018)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True}
+    'BIS con delay (Eleveld 2018 / Edad)': {'lbl': 'BIS', 'ylim': (0, 100), 'invert': True}
 }
 
 RANGOS_CLINICOS = {
@@ -172,15 +170,15 @@ CATALOGO_FARMACOS = {
         ],
         'opciones_ke0_pediatrico': ['Ninguno', 'Ke0 0.100 (Jeleazcov 2008)', 'Ke0 0.410 (Cruzat 2024)', 'Tpeak 1 min (Cruzat 2024)'],
         'modelos_pd_adulto': [
-            'Ninguno', 'SEF (Scott 1985)', 'SEF (Scott 1987)', 'SEF (Scott 1991)',
-            'Depresión VM (%) (Mildh 2001)', 'FR (Mildh 2001)', 'PaCO2 (Mildh 2001)', 'VM (Mildh 2001)',
-            'Probabilidad de VAS < 5 al aplicar 20 N (Bae 2020)', 'IVM (Balanza 2022)',
-            'LOC (Balanza 2022)', 'Poder Theta (Balanza 2022)'
+            'Ninguno', 'SEF (Scott 1985)', 'SEF (Scott 1987 / Edad)', 'SEF (Scott 1991)',
+            'Ventilacion Minuto Relativa (Mildh 2001)', 'FR (Mildh 2001)', 'PaCO2 (Mildh 2001)', 'VM (Mildh 2001)',
+            'Probabilidad de VAS < 5 al aplicar 20 N (Bae 2020)',
+            'Poder Theta (Balanza 2022)', 'Tiempo de Reaccion Auditivo (Balanza 2022)'
         ],
         'modelos_pd_pediatrico': ['Ninguno', 'Indice NoL con Sevoflurano CAM 1 (Cruzat 2024)'],
         'isobologramas': [
             'Ninguno', 'Propofol ↓ FC 15% (Kazama 1998)', 'Propofol ↓ FC 30% (Kazama 1998)',
-            'Propofol LOC (Smith 1994)', 'Propofol No Movimiento (Smith 1994)',
+            'Propofol LOC (Smith 1994 / Edad)', 'Propofol No Movimiento (Smith 1994)',
             'Propofol No Movimiento (Kazama 1998)', 'Propofol No ↑ PAS 15% (Kazama 1998)',
             'Propofol ↓ PAS 15% (Kazama 1998)', 'Propofol ↓ PAS 30% (Kazama 1998)',
             'Propofol ↓ PAS 40% (Kazama 1998)', 'Propofol Tolerancia LMA ΔANI < 20% (Wang 2026)',
@@ -208,7 +206,7 @@ CATALOGO_FARMACOS = {
         'opciones_ke0_pediatrico': ['Ninguno', 'Ke0 0.720 (Jeleazcov 2008)'],
         'opciones_ke0': ['Ninguno', 'Ke0 0.120 (Abad 2022)', 'Ke0 0.433 (Egan 1996)', 'Ke0 0.720 (Jeleazcov 2008)'],
         'modelos_pd': [
-            'Ninguno', 'SEF (Egan 1996)', 'SEF (Minto 1997)',
+            'Ninguno', 'SEF (Egan 1996)', 'SEF (Minto 1997 / Edad)',
             'SEF (Eleveld 2017)', 'Factor de Tolerancia al Estimulo Mecanico (Abad 2022)'
         ],
         'isobologramas': [
@@ -324,16 +322,16 @@ CATALOGO_FARMACOS = {
         ],
         'modelos_pd': [
             'Ninguno',
-            'Probabilidad LOC ajustada por Edad (Schnider 1999)',
-            'EEG Bifásico CUP ajustado por Edad (Schnider 1999)',
-            'Supresión Índice AEP (%) (White 1999)',
+            'Probabilidad LOC (Schnider 1999 / Edad)',
+            'EEG Bifásico CUP (Schnider 1999 / Edad)',
+            'Indice AEP Relativo (White 1999)',
             'Probabilidad de Despertar Temprano (White 1999)',
             'BIS (Coppens 2011)',
             'BIS (Coppens-Kataria 2011)',
             'BIS (Coppens-Absalom 2011)',
             'BIS (Coppens-Schuttler 2011)',
-            'BIS (Eleveld 2018)',
-            'BIS con delay (Eleveld 2018)',
+            'BIS (Eleveld 2018 / Edad)',
+            'BIS con delay (Eleveld 2018 / Edad)',
             'PSI-2 (Kuizenga 2019)',
             'Pérdida de la Conciencia (Kuizenga 2019)',
             'Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)'
@@ -343,7 +341,7 @@ CATALOGO_FARMACOS = {
             # Fentanilo (13)
             'Fentanilo ↓ FC 15% (Kazama 1998)',
             'Fentanilo ↓ FC 30% (Kazama 1998)',
-            'Fentanilo LOC (Smith 1994)',
+            'Fentanilo LOC (Smith 1994 / Edad)',
             'Fentanilo No Movimiento (Smith 1994)',
             'Fentanilo No Movimiento (Kazama 1998)',
             'Fentanilo No ↑ PAS 15% (Kazama 1998)',
@@ -770,3 +768,468 @@ def calcular_mac_inhalatorio_mapleson(edad, farmaco='Sevoflurano'):
 
 def calcular_mac_sevo_mapleson(edad):
     return calcular_mac_inhalatorio_mapleson(edad, 'Sevoflurano')
+# =====================================================================
+# ESQUEMA CATEGORIZADO DE SELECTORES UI (1 FÁRMACO) — CONCORDANCIA 1:1 NOTEBOOK/FLUTTER
+# =====================================================================
+import math as _math_ui
+
+
+def _fmt_grupo_ui(grupo: str, desplegables: list, nota: str = None) -> dict:
+    item = {
+        'grupo': grupo,
+        'desplegables': [
+            {
+                'subgrupo': sub_lbl,
+                'opciones': [{'label': lbl, 'value': val} for (lbl, val) in opts]
+            }
+            for (sub_lbl, opts) in desplegables
+        ]
+    }
+    if nota is not None:
+        item['nota'] = nota
+    return item
+
+
+def obtener_categorias_ui_1f(med: str, edad: float = 40.0, peso: float = 70.0) -> dict:
+    """Devuelve la especificación categorizada (Adulto/Pediátrico + subgrupos clínicos)
+    de modelo_pk, ke0_tpeak y pd_modelo para `med`, con valores dinámicos según edad y peso."""
+    edad_val = float(edad)
+    peso_val = max(1.0, float(peso))
+
+    if med == 'Fentanilo':
+        return {
+            'modelo_pk': [
+                _fmt_grupo_ui('Adulto', [
+                    (None, [
+                        ('Scott 1987 (Fijo)', 'Scott 1987 (Fijo)'),
+                        ('Shafer 1990 (Fijo)', 'Shafer 1990 (Fijo)'),
+                        ('Shafer 1990 (Peso Corporal Total)', 'Shafer 1990 (Peso Corporal Total)'),
+                        ('Wiczling 2016 (Fijo)', 'Wiczling 2016 (Fijo)'),
+                        ('Bae 2020 (Alométrico)', 'Bae 2020 (Alométrico)'),
+                        ('Bienert 2020 (Fijo)', 'Bienert 2020 (Fijo)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    (None, [
+                        ('Ginsberg 1996 (Peso Corporal Total y Edad)', 'Ginsberg 1996 (Pediátrico / Peso Corporal Total y Edad)'),
+                        ('Maharaj 2019 (Alométrico)', 'Maharaj 2019 (Pediátrico / Alométrico)'),
+                        ('Cruzat 2024 (Alométrico)', 'Cruzat 2024 (Pediátrico / Alométrico)'),
+                    ])
+                ]),
+            ],
+            'ke0_tpeak': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.108 (Scott 1985)', 'Ke0 0.108 (Scott 1985)'),
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.147 (Scott 1987)', 'Ke0 0.147 (Scott 1987)'),
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.105 (Scott 1991)', 'Ke0 0.105 (Scott 1991)'),
+                        ('Frecuencia de Borde Espectral: Tpeak = 4 min (Scott 1987)', 'Tpeak 4 min (Scott 1987)'),
+                        ('Indice BIS: Ke0 = 0.174 (Wiczling 2016)', 'Ke0 0.174 (Wiczling 2016)'),
+                        ('Indice BIS: Ke0 = 0.105 (Bienert 2020)', 'Ke0 0.105 (Bienert 2020)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    ('Neurológico', [
+                        ('Indice BIS: Ke0 = 0.100 (Jeleazcov 2008)', 'Ke0 0.100 (Jeleazcov 2008)'),
+                    ]),
+                    ('Nocicepción', [
+                        ('Indice NoL: Ke0 = 0.410 (Cruzat 2024 / SEV MAC 1.0)', 'Ke0 0.410 (Cruzat 2024)'),
+                        ('Indice NoL: Tpeak = 1 min (Cruzat 2024 / SEV MAC 1.0)', 'Tpeak 1 min (Cruzat 2024)'),
+                    ])
+                ]),
+            ],
+            'pd_modelo': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Frecuencia de Borde Espectral (Scott 1985)', 'SEF (Scott 1985)'),
+                        ('Frecuencia de Borde Espectral (Scott 1987 / Edad)', 'SEF (Scott 1987 / Edad)'),
+                        ('Frecuencia de Borde Espectral (Scott 1991)', 'SEF (Scott 1991)'),
+                        ('Poder Theta (Balanza 2022)', 'Poder Theta (Balanza 2022)'),
+                        ('Tiempo de Reaccion Auditivo (Balanza 2022)', 'Tiempo de Reaccion Auditivo (Balanza 2022)'),
+                    ]),
+                    ('Nocicepción', [
+                        ('Probabilidad de Tolerar Dolor Moderado (Bae 2020)', 'Probabilidad de VAS < 5 al aplicar 20 N (Bae 2020)'),
+                    ]),
+                    ('Respiratorio', [
+                        ('Frecuencia Respiratoria (Mildh 2001)', 'FR (Mildh 2001)'),
+                        ('Presion parcial de CO2 arterial (Mildh 2001)', 'PaCO2 (Mildh 2001)'),
+                        ('Ventilacion Minuto Absoluta (Mildh 2001)', 'VM (Mildh 2001)'),
+                        ('Ventilacion Minuto Relativa (Mildh 2001)', 'Ventilacion Minuto Relativa (Mildh 2001)'),
+                    ]),
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    ('Nocicepción', [
+                        ('Indice NoL (Cruzat 2024 / SEV MAC 1.0)', 'Indice NoL con Sevoflurano CAM 1 (Cruzat 2024)'),
+                    ])
+                ]),
+            ],
+        }
+
+    if med == 'Remifentanilo':
+        ke0_m = max(0.01, 0.595 - 0.007 * (edad_val - 40.0))
+        ke0_e = max(0.01, 1.09 * _math_ui.exp(-0.0289 * (edad_val - 35.0)))
+        ke0_a = max(0.01, _math_ui.log(2.0) / (1.16 * ((peso_val / 70.0) ** 0.25)))
+        val_m = f'Ke0 {ke0_m:.3f} (Minto 1997 / Edad)'
+        val_e = f'Ke0 {ke0_e:.3f} (Eleveld 2017 / Edad)'
+        val_a = f'Ke0 {ke0_a:.3f} (Anderson 2019 / Peso)'
+        return {
+            'modelo_pk': [
+                _fmt_grupo_ui('Adulto', [
+                    (None, [
+                        ('Egan 1996 (Fijo)', 'Egan 1996 (Fijo)'),
+                        ('Minto 1997 (Masa Corporal Magra y Edad)', 'Minto 1997 (Masa corporal magra y Edad)'),
+                        ('La Colla-Minto 2009 (Masa Libre de Grasa y Edad)', 'La Colla 2009 (Masa libre de grasa y Edad)'),
+                        ('Eleveld 2017 (Propósito General 2°GEN)', 'Eleveld 2017 (Propósito General / Alométrico, Edad y Sexo)'),
+                        ('Kim-Obara-Egan 2017 (Alométrico y Edad)', 'Kim-Obara-Egan 2017 (Alométrico y Edad)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    (None, [
+                        ('Rigby-Jones 2007 (Alométrico)', 'Rigby-Jones 2007 (Pediátrico / Alométrico)'),
+                        ('Ross-Minto 2008 (Peso Corporal Total y Edad)', 'Ross-Minto 2008 (Pediátrico / Híbrido)'),
+                        ('Staschen 2013 (Alométrico)', 'Staschen 2013 (Pediátrico / Alométrico dependiente de peso)'),
+                        ('Eleveld 2017 (Propósito General 2°GEN)', 'Eleveld 2017 (Propósito General / Alométrico, Edad y Sexo)'),
+                    ])
+                ]),
+            ],
+            'ke0_tpeak': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.433 (Egan 1996)', 'Ke0 0.433 (Egan 1996)'),
+                        (f'Frecuencia de Borde Espectral: Ke0 = {ke0_m:.3f} (Minto 1997 / Edad)', val_m),
+                        (f'Frecuencia de Borde Espectral: Ke0 = {ke0_e:.3f} (Eleveld 2017 / Edad)', val_e),
+                    ]),
+                    ('Nocicepción', [
+                        ('Factor de Tolerancia al Estimulo Mecanico: Ke0 = 0.120 (Abad 2022)', 'Ke0 0.120 (Abad 2022)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    ('Neurológico', [
+                        ('Indice BIS: Ke0 = 0.720 (Jeleazcov 2008)', 'Ke0 0.720 (Jeleazcov 2008)'),
+                        (f'Frecuencia de Borde Espectral: Ke0 = {ke0_e:.3f} (Eleveld 2017 / Edad)', val_e),
+                        (f'Frecuencia de Borde Espectral: Ke0 = {ke0_a:.3f} (Anderson 2019 / Peso Corporal Total)', val_a),
+                    ])
+                ]),
+            ],
+            'pd_modelo': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Frecuencia de Borde Espectral (Egan 1996)', 'SEF (Egan 1996)'),
+                        ('Frecuencia de Borde Espectral (Minto 1997 / Edad)', 'SEF (Minto 1997 / Edad)'),
+                        ('Frecuencia de Borde Espectral (Eleveld 2017)', 'SEF (Eleveld 2017)'),
+                    ]),
+                    ('Nocicepción', [
+                        ('Factor de Tolerancia al Estimulo Mecanico (Abad 2022)', 'Factor de Tolerancia al Estimulo Mecanico (Abad 2022)'),
+                    ]),
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    ('Neurológico', [
+                        ('Frecuencia de Borde Espectral (Eleveld 2017)', 'SEF (Eleveld 2017)'),
+                    ])
+                ]),
+            ],
+        }
+
+    if med == 'Ketamina':
+        return {
+            'modelo_pk': [
+                _fmt_grupo_ui('Adulto', [
+                    (None, [
+                        ('Clements125 1981 (Peso Corporal Total)', 'Clements125 1981 (Peso Corporal Total)'),
+                        ('Clements250 1981 (Peso Corporal Total)', 'Clements250 1981 (Peso Corporal Total)'),
+                        ('Domino 1982 (Fijo)', 'Domino 1982 (Fijo)'),
+                        ('Domino 1984 (Peso Corporal Total)', 'Domino 1984 (Peso Corporal Total)'),
+                        ('Herd 2007 (Propósito General 1°GEN)', 'Herd 2007 (Propósito General / Alométrico)'),
+                        ('Kamp 2020 (Alométrico)', 'Kamp 2020 (Alométrico)'),
+                        ('Kamp 2020 (Propósito General 2°GEN)', 'Kamp 2020 (Propósito General / Alométrico)'),
+                        ('Abuhelwa 2022 (Alométrico)', 'Abuhelwa 2022 (Alométrico)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    (None, [
+                        ('Herd 2007 (Alométrico)', 'Herd 2007 (Pediátrico / Alométrico)'),
+                        ('Herd 2007 (Propósito General 1°GEN)', 'Herd 2007 (Propósito General / Alométrico)'),
+                        ('Kamp 2020 (Propósito General 2°GEN)', 'Kamp 2020 (Propósito General / Alométrico)'),
+                    ])
+                ]),
+            ],
+            'ke0_tpeak': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Intensidad disociativa: Ke0 0.0568 (Kamp 2021)', 'Ke0 0.0568 (Kamp 2021)'),
+                        ('Intensidad disociativa: Ke0 0.0835 (Olofsen 2022)', 'Ke0 0.0835 (Olofsen 2022)'),
+                    ]),
+                    ('Nocicepción', [
+                        ('Factor de Tolerancia al Estimulo Mecanico: Ke0 0.0568 (Kamp 2021)', 'Ke0 0.0568 (Kamp 2021)'),
+                        ('Factor de Tolerancia al Estimulo Mecanico: Ke0 0.0835 (Olofsen 2022)', 'Ke0 0.0835 (Olofsen 2022)'),
+                        ('Indice ANI: Ke0 0.238 (Navarrete 2025)', 'Ke0 0.238 (Navarrete 2025)'),
+                        ('Indice ANI: Tpeak 1.83 min (Navarrete 2025)', 'Tpeak 1.83 min (Navarrete 2025)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    ('Neurológico', [
+                        ('Escala CHWSS: Ke0 3.78 (Herd 2008)', 'Ke0 3.78 (Herd 2008)'),
+                        ('Probabilidad de Recuperar la Conciencia: Ke0 3.78 (Herd 2008)', 'Ke0 3.78 (Herd 2008)'),
+                    ])
+                ]),
+            ],
+            'pd_modelo': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Frecuencia Mediana (Schüttler 1987)', 'Frecuencia Mediana EEG (Schüttler 1987)'),
+                        ('Intensidad Disociativa (Kamp 2021)', 'Intensidad Disociativa (Kamp 2021)'),
+                        ('Intensidad Disociativa (Olofsen 2022)', 'Intensidad Disociativa (Olofsen 2022)'),
+                    ]),
+                    ('Nocicepción', [
+                        ('Indice ANI (Navarrete 2025)', 'Analgesia Nociception Index (ANI) (Navarrete 2025)'),
+                        ('Factor de Tolerancia al Estimulo Mecanico (Kamp 2021)', 'Factor de Tolerancia al Estimulo Mecanico (Kamp 2021)'),
+                        ('Factor de Tolerancia al Estimulo Mecanico (Olofsen 2022)', 'Factor de Tolerancia al Estimulo Mecanico (Olofsen 2022)'),
+                    ]),
+                    ('Cardiovascular', [
+                        ('Frecuencia Cardíaca (Abuhelwa 2022)', 'Frecuencia Cardíaca (Abuhelwa 2022)'),
+                        ('Presión Arterial Sistólica (Abuhelwa 2022)', 'Presión Arterial Sistólica (Abuhelwa 2022)'),
+                    ]),
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    ('Neurológico', [
+                        ('Escala CHWSS (Herd 2008)', 'Nivel de Sedación CHWSS (Herd 2008)'),
+                        ('Probabilidad de Recuperar la Conciencia (Herd 2008)', 'Probabilidad de llegar al despertar (Herd 2008)'),
+                    ])
+                ]),
+            ],
+        }
+
+    if med == 'Propofol':
+        peso_prop = max(0.5, float(peso))
+        ke0_ea = max(0.01, 0.146 * ((peso_prop / 70.0) ** -0.25))
+        ke0_ev = max(0.01, 1.24 * ((peso_prop / 70.0) ** -0.25))
+        ke0_j = max(0.01, 1.03 * _math_ui.exp(-0.12 * edad_val))
+        tp_j = max(0.15, 0.14 * edad_val + 2.08)
+        val_ea = f'Ke0 {ke0_ea:.3f} (Eleveld 2018 Arterial / Peso)'
+        val_ev = f'Ke0 {ke0_ev:.3f} (Eleveld 2018 Venoso / Peso)'
+        val_j = f'Ke0 {ke0_j:.3f} (Jeleazcov 2008 / Edad)'
+        val_tp_j = f'Tpeak {tp_j:.2f} min (Jeleazcov 2008 / Edad)'
+        return {
+            'modelo_pk': [
+                _fmt_grupo_ui('Adulto', [
+                    (None, [
+                        ('Marsh 1991 (Peso Corporal Total)', 'Marsh 1991 (Peso Corporal Total)'),
+                        ('Schnider 1998 (Edad, Peso Corporal Total, Altura y Masa Corporal Magra)', 'Schnider 1998 (Edad, Peso, Altura y LBM)'),
+                        ('Schuttler Arterial 2000 (Propósito General 1°GEN)', 'Schuttler 2000 Arterial (Propósito General / Peso y Edad)'),
+                        ('Schuttler Venoso 2000 (Propósito General 1°GEN)', 'Schuttler 2000 Venoso (Propósito General / Peso y Edad)'),
+                        ('Eleveld Arterial con Opioides 2018 (Propósito General 2°GEN)', 'Eleveld 2018 Arterial - Con Opioides (Propósito General)'),
+                        ('Eleveld Arterial sin Opioides 2018 (Propósito General 2°GEN)', 'Eleveld 2018 Arterial - Sin Opioides (Propósito General)'),
+                        ('Eleveld Venoso con Opioides 2018 (Propósito General 2°GEN)', 'Eleveld 2018 Venoso - Con Opioides (Propósito General)'),
+                        ('Eleveld Venoso sin Opioides 2018 (Propósito General 2°GEN)', 'Eleveld 2018 Venoso - Sin Opioides (Propósito General)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    (None, [
+                        ('Kataria 1994 (Peso Corporal Total y Edad)', 'Kataria 1994 (Pediátrico / Peso Corporal Total y Edad)'),
+                        ('Schuttler Arterial 2000 (Propósito General 1°GEN)', 'Schuttler 2000 Arterial (Propósito General / Peso y Edad)'),
+                        ('Schuttler Venoso 2000 (Propósito General 1°GEN)', 'Schuttler 2000 Venoso (Propósito General / Peso y Edad)'),
+                        ('Absalom 2005 (Peso Corporal Total)', 'Absalom 2005 (Pediátrico / Peso Corporal Total)'),
+                        ('Coppens 2011 (Peso Corporal Total)', 'Coppens 2011 (Pediátrico / Peso Corporal Total)'),
+                        ('Eleveld Arterial con Opioides 2018 (Propósito General 2°GEN)', 'Eleveld 2018 Arterial - Con Opioides (Propósito General)'),
+                        ('Eleveld Arterial sin Opioides 2018 (Propósito General 2°GEN)', 'Eleveld 2018 Arterial - Sin Opioides (Propósito General)'),
+                        ('Eleveld Venoso con Opioides 2018 (Propósito General 2°GEN)', 'Eleveld 2018 Venoso - Con Opioides (Propósito General)'),
+                        ('Eleveld Venoso sin Opioides 2018 (Propósito General 2°GEN)', 'Eleveld 2018 Venoso - Sin Opioides (Propósito General)'),
+                    ])
+                ]),
+            ],
+            'ke0_tpeak': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Indice AAI: Ke0 = 0.56 (Muñoz-Schnider 2004)', 'Ke0 0.56 (Muñoz-Schnider 2004)'),
+                        ('Indice AAI: Tpeak = 1.33 min (Muñoz-Adulto 2004)', 'Tpeak 1.33 min (Muñoz-Adulto 2004)'),
+                        ('Indice AEP: Ke0 = 0.26 (White 1996)', 'Ke0 0.26 (White 1996)'),
+                        ('Indice AEP: Ke0 = 0.20 (White 1999)', 'Ke0 0.20 (White 1999)'),
+                        ('Indice BIS: Ke0 = 1.21 (Struys 2000)', 'Ke0 1.21 (Struys 2000)'),
+                        (f'Indice BIS: Ke0 = {ke0_ea:.3f} (Eleveld-Arterial 2018 / Peso Corporal Total)', val_ea),
+                        (f'Indice BIS: Ke0 = {ke0_ev:.3f} (Eleveld-Venoso 2018 / Peso Corporal Total)', val_ev),
+                        ('Parametro Univariado Canonico: Ke0 = 0.456 (Schnider 1999)', 'Ke0 0.456 (Schnider 1999)'),
+                        ('Parametro Univariado Canonico: Tpeak = 1.69 min (Schnider 1999)', 'Tpeak 1.69 min (Schnider 1999)'),
+                        ('Tiempo de Reaccion Visual: Ke0 = 0.61 (Thomson 2014)', 'Ke0 0.61 (Thomson 2014)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    ('Neurológico', [
+                        ('Indice AAI: Ke0 = 0.41 (Muñoz-Kataria 2004)', 'Ke0 0.41 (Muñoz-Kataria 2004)'),
+                        ('Indice AAI: Ke0 = 0.91 (Muñoz-Absalom 2004)', 'Ke0 0.91 (Muñoz-Absalom 2004)'),
+                        ('Indice AAI: Tpeak = 2.20 min (Muñoz-Pediátrico 2004)', 'Tpeak 2.20 min (Muñoz-Pediátrico 2004)'),
+                        ('Indice BIS: Ke0 = 0.79 (Coppens 2011)', 'Ke0 0.79 (Coppens 2011)'),
+                        ('Indice BIS: Ke0 = 1.38 (Coppens-Absalom 2011)', 'Ke0 1.38 (Coppens-Absalom 2011)'),
+                        ('Indice BIS: Ke0 = 0.89 (Coppens-Kataria 2011)', 'Ke0 0.89 (Coppens-Kataria 2011)'),
+                        ('Indice BIS: Ke0 = 0.72 (Coppens-Schuttler 2011)', 'Ke0 0.72 (Coppens-Schuttler 2011)'),
+                        (f'Indice BIS: Ke0 = {ke0_ea:.3f} (Eleveld-Arterial 2018 / Peso Corporal Total)', val_ea),
+                        (f'Indice BIS: Ke0 = {ke0_ev:.3f} (Eleveld-Venoso 2018 / Peso Corporal Total)', val_ev),
+                        (f'Indice BIS: Ke0 = {ke0_j:.3f} (Jeleazcov 2008 / Edad)', val_j),
+                        (f'Indice BIS: Tpeak = {tp_j:.2f} min (Jeleazcov 2008 / Edad)', val_tp_j),
+                    ])
+                ]),
+            ],
+            'pd_modelo': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Indice AEP Relativo (White 1999)', 'Indice AEP Relativo (White 1999)'),
+                        ('Indice BIS (Eleveld 2018 / Edad)', 'BIS (Eleveld 2018 / Edad)'),
+                        ('Indice BIS con delay (Eleveld 2018 / Edad)', 'BIS con delay (Eleveld 2018 / Edad)'),
+                        ('Indice PSI-2 (Kuizenga 2019)', 'PSI-2 (Kuizenga 2019)'),
+                        ('Parametro Univariado Canonico (Schnider 1999 / Edad)', 'EEG Bifásico CUP (Schnider 1999 / Edad)'),
+                        ('Probabilidad Perder la Conciencia (Kuizenga 2019)', 'Pérdida de la Conciencia (Kuizenga 2019)'),
+                        ('Probabilidad Perder la Conciencia (Schnider 1999 / Edad)', 'Probabilidad LOC (Schnider 1999 / Edad)'),
+                        ('Probabilidad de Recuperar la Conciencia (White 1999)', 'Probabilidad de Despertar Temprano (White 1999)'),
+                    ]),
+                    ('Nocicepción', [
+                        ('Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)', 'Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)'),
+                    ]),
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    ('Neurológico', [
+                        ('Indice BIS (Coppens 2011)', 'BIS (Coppens 2011)'),
+                        ('Indice BIS (Coppens-Absalom 2011)', 'BIS (Coppens-Absalom 2011)'),
+                        ('Indice BIS (Coppens-Kataria 2011)', 'BIS (Coppens-Kataria 2011)'),
+                        ('Indice BIS (Coppens-Schuttler 2011)', 'BIS (Coppens-Schuttler 2011)'),
+                        ('Indice BIS (Eleveld 2018 / Edad)', 'BIS (Eleveld 2018 / Edad)'),
+                        ('Indice BIS con delay (Eleveld 2018 / Edad)', 'BIS con delay (Eleveld 2018 / Edad)'),
+                    ])
+                ]),
+            ],
+        }
+
+    if med == 'Sevoflurano':
+        return {
+            'modelo_pk': [
+                _fmt_grupo_ui('Adulto', [
+                    (None, [
+                        ('Equilibrio inmediato (CeSEV% = etSEV%)', 'Equilibrio inmediato (CeSEV% = etSEV%)'),
+                        ('Lerou-Mapleson 2001 (PBPK / Vaporizador)', 'Lerou-Mapleson 2001 (PBPK / Vaporizador)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    (None, [
+                        ('Lerou-Mapleson 2001 (PBPK / Vaporizador)', 'Lerou-Mapleson 2001 (PBPK / Vaporizador)'),
+                    ])
+                ]),
+            ],
+            'ke0_tpeak': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Equilibrio inmediato (CeSEV% = etSEV%)', 'Equilibrio inmediato (CeSEV% = etSEV%)'),
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.224 min⁻¹ (Olofsen 1999)', 'Ke0 0.224 min⁻¹ (Olofsen 1999 SEF)'),
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.290 min⁻¹ (Rehberg 1999)', 'Ke0 0.290 min⁻¹ (Rehberg 1999 SEF95)'),
+                        ('Indice BIS: Ke0 = 0.198 min⁻¹ (Olofsen 1999)', 'Ke0 0.198 min⁻¹ (Olofsen 1999 BIS)'),
+                        ('Indice BIS: Ke0 = 0.240 min⁻¹ (Kreuer 2009)', 'Ke0 0.240 min⁻¹ (Kreuer 2009 BIS)'),
+                        ('Indice Narcotrend: Ke0 = 0.260 min⁻¹ (Kreuer 2009)', 'Ke0 0.260 min⁻¹ (Kreuer 2009 Narcotrend)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [], nota='No aplica'),
+            ],
+            'pd_modelo': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Indice BIS (Olofsen 1999)', 'BIS (Olofsen 1999)'),
+                        ('Indice BIS (Kreuer 2009 / Edad)', 'BIS (Kreuer 2009 / Edad)'),
+                        ('Indice Narcotrend (Kreuer 2009 / Edad)', 'Narcotrend (Kreuer 2009 / Edad)'),
+                        ('Indice PSI-2 (Kuizenga 2019)', 'PSI-2 (Kuizenga 2019)'),
+                        ('Frecuencia de Borde Espectral (Olofsen 1999)', 'SEF (Olofsen 1999)'),
+                        ('Frecuencia de Borde Espectral (Rehberg 1999)', 'SEF95 (Rehberg 1999)'),
+                        ('Probabilidad de Perder la Conciencia (Kuizenga 2019)', 'Pérdida de la Conciencia (Kuizenga 2019)'),
+                    ]),
+                    ('Nocicepción', [
+                        ('Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)', 'Probabilidad de Tolerar el Estímulo Eléctrico (Kuizenga 2019)'),
+                    ]),
+                ]),
+                _fmt_grupo_ui('Pediátrico', [], nota='Ninguno'),
+            ],
+        }
+
+    if med == 'Isoflurano':
+        return {
+            'modelo_pk': [
+                _fmt_grupo_ui('Adulto', [
+                    (None, [
+                        ('Equilibrio inmediato (CeISO% = etISO%)', 'Equilibrio inmediato (CeISO% = etISO%)'),
+                        ('Lerou 2001 (PBPK / Vaporizador)', 'Lerou 2001 (PBPK / Vaporizador)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    (None, [
+                        ('Lerou 2001 (PBPK / Vaporizador)', 'Lerou 2001 (PBPK / Vaporizador)'),
+                    ])
+                ]),
+            ],
+            'ke0_tpeak': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Equilibrio inmediato (CeISO% = etISO%)', 'Equilibrio inmediato (CeISO% = etISO%)'),
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.290 min⁻¹ (Rehberg 1999)', 'Ke0 0.290 min⁻¹ (Rehberg 1999 SEF95)'),
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.301 min⁻¹ (Olofsen 1999)', 'Ke0 0.301 min⁻¹ (Olofsen 1999 SEF)'),
+                        ('Indice BIS: Ke0 = 0.160 min⁻¹ (Kreuer 2009)', 'Ke0 0.160 min⁻¹ (Kreuer 2009 BIS)'),
+                        ('Indice BIS: Ke0 = 0.217 min⁻¹ (Olofsen 1999)', 'Ke0 0.217 min⁻¹ (Olofsen 1999 BIS)'),
+                        ('Indice Narcotrend: Ke0 = 0.180 min⁻¹ (Kreuer 2009)', 'Ke0 0.180 min⁻¹ (Kreuer 2009 Narcotrend)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [], nota='No aplica'),
+            ],
+            'pd_modelo': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Indice BIS (Olofsen 1999)', 'BIS (Olofsen 1999)'),
+                        ('Indice BIS (Kreuer 2009 / Edad)', 'BIS (Kreuer 2009 / Edad)'),
+                        ('Indice Narcotrend (Kreuer 2009 / Edad)', 'Narcotrend (Kreuer 2009 / Edad)'),
+                        ('Frecuencia de Borde Espectral (Olofsen 1999)', 'SEF (Olofsen 1999)'),
+                        ('Frecuencia de Borde Espectral (Rehberg 1999)', 'SEF95 (Rehberg 1999)'),
+                    ]),
+                ]),
+                _fmt_grupo_ui('Pediátrico', [], nota='Ninguno'),
+            ],
+        }
+
+    if med == 'Desflurano':
+        return {
+            'modelo_pk': [
+                _fmt_grupo_ui('Adulto', [
+                    (None, [
+                        ('Equilibrio inmediato (CeDES% = etDES%)', 'Equilibrio inmediato (CeDES% = etDES%)'),
+                        ('Lerou 2001 (PBPK / Vaporizador)', 'Lerou 2001 (PBPK / Vaporizador)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [
+                    (None, [
+                        ('Lerou 2001 (PBPK / Vaporizador)', 'Lerou 2001 (PBPK / Vaporizador)'),
+                    ])
+                ]),
+            ],
+            'ke0_tpeak': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Equilibrio inmediato (CeDES% = etDES%)', 'Equilibrio inmediato (CeDES% = etDES%)'),
+                        ('Frecuencia de Borde Espectral: Ke0 = 0.610 min⁻¹ (Rehberg 1999)', 'Ke0 0.610 min⁻¹ (Rehberg 1999 SEF95)'),
+                        ('Indice BIS: Ke0 = 0.540 min⁻¹ (Kreuer 2009)', 'Ke0 0.540 min⁻¹ (Kreuer 2009 BIS)'),
+                        ('Indice Narcotrend: Ke0 = 0.430 min⁻¹ (Kreuer 2009)', 'Ke0 0.430 min⁻¹ (Kreuer 2009 Narcotrend)'),
+                    ])
+                ]),
+                _fmt_grupo_ui('Pediátrico', [], nota='No aplica'),
+            ],
+            'pd_modelo': [
+                _fmt_grupo_ui('Adulto', [
+                    ('Neurológico', [
+                        ('Indice BIS (Kreuer 2009 / Edad)', 'BIS (Kreuer 2009 / Edad)'),
+                        ('Indice Narcotrend (Kreuer 2009 / Edad)', 'Narcotrend (Kreuer 2009 / Edad)'),
+                        ('Frecuencia de Borde Espectral (Rehberg 1999)', 'SEF95 (Rehberg 1999)'),
+                    ]),
+                ]),
+                _fmt_grupo_ui('Pediátrico', [], nota='Ninguno'),
+            ],
+        }
+
+    return {}
+
+
+def obtener_todas_categorias_ui_1f(edad: float = 40.0, peso: float = 70.0) -> dict:
+    """Devuelve el esquema categorizado UI de los 7 fármacos."""
+    return {
+        med: obtener_categorias_ui_1f(med, edad=edad, peso=peso)
+        for med in CATALOGO_FARMACOS
+    }
