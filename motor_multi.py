@@ -85,11 +85,6 @@ MULTI_FARMACOS_META = {
 MULTI_FARMACOS_IV = ['Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina']
 MULTI_FARMACOS_ALL = ['Propofol', 'Remifentanilo', 'Fentanilo', 'Ketamina', 'Sevoflurano', 'Isoflurano', 'Desflurano']
 
-_ALIAS_INTERACCION_MULTI = {
-    'Propofol + Fentanilo — LOC (Smith 1994 / Edad)': 'Propofol + Fentanilo — LOC (Smith 1994)',
-}
-
-
 # Catálogo unificado de 67 interacciones (4 triples + 63 pares IV y Balanceada)
 # Convención: eje_x = hipnótico/principal en el Radar 2D, eje_y = co-agente, fondo = 3er fármaco (eje Z en isoplanos 3D)
 MULTI_INTERACCIONES = {
@@ -210,7 +205,7 @@ MULTI_INTERACCIONES = {
     },
 
     # --- PROPOFOL + FENTANILO (13) + REMIFENTANILO + FENTANILO (1) ---
-    'Propofol + Fentanilo — LOC (Smith 1994)': {
+    'Propofol + Fentanilo — LOC (Smith 1994 / Edad)': {
         'farmacos': ('Propofol', 'Fentanilo'),
         'eje_x': 'Propofol', 'eje_y': 'Fentanilo', 'fondo': None,
         'tipo': 'prob', 'z_lbl': 'Prob. LOC (%)', 'z_lim': (0.0, 100.0),
@@ -1153,7 +1148,6 @@ def simular_multi_api(
     minutos_totales = max(int(minutos_simulacion), int(np.ceil(max_ev_fin)) + 60 if max_ev_fin > 0 else int(minutos_simulacion))
     t_arr = np.linspace(0.0, float(minutos_totales), (minutos_totales * 10) + 1)
 
-    interaccion_norm = _ALIAS_INTERACCION_MULTI.get(interaccion, interaccion)
     cp_dict, ce_dict, ke0_dict = {}, {}, {}
     insev_arr, mac_arr = None, None
     pbpk_info = None
@@ -1165,8 +1159,6 @@ def simular_multi_api(
         if f_nom not in MULTI_FARMACOS_META:
             continue
         mod_pk = cfg.get("modelo_pk", "Ninguno")
-        if mod_pk == 'Ross-Minto 2008 (Pediátrico / Peso Corporal Total y Edad)':
-            mod_pk = 'Ross-Minto 2008 (Pediátrico / Híbrido)'
         ke0_str = cfg.get("ke0_tpeak", "Ninguno")
         eventos = cfg.get("eventos", [])
 
@@ -1255,7 +1247,7 @@ def simular_multi_api(
         for k, v in ce_dict.items()
     }
 
-    meta = MULTI_INTERACCIONES.get(interaccion_norm)
+    meta = MULTI_INTERACCIONES.get(interaccion)
     z_arr = np.full_like(t_arr, np.nan)
     isobolas_radar: Dict[str, Any] = {}
     superficie_3d: Dict[str, Any] = {}
@@ -1283,7 +1275,7 @@ def simular_multi_api(
 
         if fx in pd_dict and fy in pd_dict and (ff is None or ff in pd_dict):
             cz_arr = pd_dict[ff] if ff is not None else 0.0
-            z_arr = evaluar_interaccion_multi(interaccion_norm, pd_dict[fx], pd_dict[fy], edad=edad, cz_fondo=cz_arr)
+            z_arr = evaluar_interaccion_multi(interaccion, pd_dict[fx], pd_dict[fy], edad=edad, cz_fondo=cz_arr)
 
             max_x_obs = float(np.nanmax(pd_dict[fx])) if len(pd_dict[fx]) > 0 else 0.0
             max_y_obs = float(np.nanmax(pd_dict[fy])) if len(pd_dict[fy]) > 0 else 0.0
@@ -1292,7 +1284,7 @@ def simular_multi_api(
             y_grid = np.linspace(0.0, y_max, 80)
             cf_pt_raw = float(np.interp(t_eval_min, t_arr, pd_dict[ff])) if ff is not None else 0.0
             cf_pt = cf_pt_raw if np.isfinite(cf_pt_raw) else 0.0
-            x_hi, x_lo = calcular_isobolas_multi(interaccion_norm, y_grid, edad=edad, cz_fondo=cf_pt)
+            x_hi, x_lo = calcular_isobolas_multi(interaccion, y_grid, edad=edad, cz_fondo=cf_pt)
 
             nota_corte = ""
             if ff is not None:
@@ -1325,7 +1317,7 @@ def simular_multi_api(
                 x_lin = np.linspace(0.0, x_max, res_3d)
                 y_lin = np.linspace(0.0, y_max, res_3d)
                 X_g, Y_g = np.meshgrid(x_lin, y_lin)
-                Z_g = evaluar_interaccion_multi(interaccion_norm, X_g, Y_g, edad=edad, cz_fondo=0.0)
+                Z_g = evaluar_interaccion_multi(interaccion, X_g, Y_g, edad=edad, cz_fondo=0.0)
 
                 x_hi_3d = np.where((x_hi >= 0.0) & (x_hi <= x_max), x_hi, np.nan)
                 x_lo_3d = np.where((x_lo >= 0.0) & (x_lo <= x_max), x_lo, np.nan)
@@ -1356,11 +1348,11 @@ def simular_multi_api(
             else:
                 max_f_obs = float(np.nanmax(pd_dict[ff])) if len(pd_dict[ff]) > 0 else 0.0
                 z_max_3d = max(float(meta.get("flim") or 5.0), max_f_obs * 1.15)
-                res_tri = 18 if "Wang 2026" in interaccion_norm else 24
+                res_tri = 18 if "Wang 2026" in interaccion else 24
                 x_lin = np.linspace(0.0, x_max, res_tri)
                 y_lin = np.linspace(0.0, y_max, res_tri)
                 X_g, Y_g = np.meshgrid(x_lin, y_lin)
-                z_hi_m, z_lo_m = calcular_isoplanos_3d_triple(interaccion_norm, X_g, Y_g, z_lim=z_max_3d)
+                z_hi_m, z_lo_m = calcular_isoplanos_3d_triple(interaccion, X_g, Y_g, z_lim=z_max_3d)
 
                 superficie_3d = {
                     "es_triple": True,
@@ -1406,7 +1398,7 @@ def simular_multi_api(
         "ingas_por_farmaco": ingas_por_farmaco,
         "mac_por_farmaco": mac_por_farmaco,
         "pbpk_info_por_farmaco": pbpk_info_por_farmaco,
-        "interaccion": interaccion_norm,
+        "interaccion": interaccion,
         "meta_interaccion": meta_interaccion,
         "z_tiempo": clean_arr(np.round(z_arr, 2)),
         "isobolas_radar": isobolas_radar,
